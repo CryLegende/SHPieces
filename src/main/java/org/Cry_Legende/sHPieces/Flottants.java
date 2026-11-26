@@ -1,6 +1,5 @@
 package org.Cry_Legende.sHPieces;
 
-import net.kyori.adventure.text.Component;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.TextDisplay;
@@ -20,9 +19,16 @@ final class Flottants {
     /** Un texte à la fois par joueur dure moins d'une seconde : bien plus que ce qu'un joueur peut ramasser dans ce temps. */
     private static final int TAILLE = 32;
 
-    /** Un display du lot, avec ses deux paquets fixes : celui qui le fait monter et celui qui le retire. */
+    /** Textes différents gardés par display avant de repartir de zéro : un joueur n'en fait guère plus que la longueur d'une série. */
+    private static final int TEXTES_GARDES = 32;
+
+    /**
+     * Un display du lot, avec ses deux paquets fixes : celui qui le fait monter et celui qui le retire. Les données de chaque
+     * texte déjà écrit sur lui sont gardées : un « +50 ×3 » écrit une fois ne se refait plus.
+     */
     static final class Entree {
         final Affichage affichage;
+        private final java.util.Map<String, Object> donnees = new java.util.HashMap<>();
         /** Null sur un serveur qui ne sait pas déplacer une entité vers le haut : le texte reste en place. */
         final Object monte;
         final Object fin;
@@ -63,13 +69,21 @@ final class Flottants {
         }
     }
 
-    /** Le prochain display du lot, réglé sur ce texte ; son apparition à cet endroit est ajoutée à « dans ». */
-    Entree prendre(Component texte, double x, double y, double z, List<Object> dans) {
+    /** Le prochain display du lot, réglé sur ce texte (écrit en codes &) ; son apparition à cet endroit est ajoutée à « dans ». */
+    Entree prendre(String texte, double x, double y, double z, List<Object> dans) {
         Entree e = entrees[suivant];
         suivant = (suivant + 1) % TAILLE;
-        e.affichage.texte().text(texte);
+        Object donnees = e.donnees.get(texte);
+        if (donnees == null) {
+            e.affichage.texte().text(Textes.composant(texte));
+            donnees = e.affichage.donnees();
+            if (e.donnees.size() >= TEXTES_GARDES) {
+                e.donnees.clear();
+            }
+            e.donnees.put(texte, donnees);
+        }
         dans.add(e.affichage.ajout(x, y, z, 0f));
-        dans.add(e.affichage.donnees());
+        dans.add(donnees);
         return e;
     }
 }

@@ -859,7 +859,7 @@ final class Moteur implements Listener {
                 : textes.texte("flottant.texte", "argent", argent, "serie", serie);
         if (flottants != null && !flottant.isEmpty()) {
             List<Object> lot = new ArrayList<>(2);
-            Flottants.Entree e = flottants.prendre(Textes.composant(flottant), tx, ty, tz, lot);
+            Flottants.Entree e = flottants.prendre(flottant, tx, ty, tz, lot);
             envoyerLot(v, lot);
             mouvements.add(new Tache(tick + DELAI_MOUVEMENT, v, Genre.MONTER, tick, e));
             fins.add(new Tache(tick + style.duree(), v, Genre.FINIR, tick, e));
