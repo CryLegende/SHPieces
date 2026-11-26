@@ -54,7 +54,7 @@ class MessagesTest {
         for (String cle : List.of("parcours-termine", "parcours-record", "parcours-cree", "piece-ajoutee", "piece-retiree", "reload-ok", "reset-ok", "tp-ok", "apercu-actif")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &a&lSH"), cle);
         }
-        for (String cle : List.of("usage", "usage-trail", "info", "info-cout", "parcours-liste-entete", "apercu-coupe")) {
+        for (String cle : List.of("usage", "usage-trail", "info", "info-cout", "info-pas", "parcours-liste-entete", "apercu-coupe")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &e&lSH"), cle);
         }
         for (String cle : List.of("piece-existe", "info-erreurs")) {

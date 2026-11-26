@@ -167,6 +167,7 @@ public final class SHPieces extends JavaPlugin {
             double[] cout = moteur.cout();
             t.envoyer(sender, "info-cout", "moyenne", String.format(Locale.FRENCH, "%.1f", cout[0]), "pire", String.format(Locale.FRENCH, "%.0f", cout[1]),
                     "par-joueur", connectes == 0 ? "0" : String.format(Locale.FRENCH, "%.2f", cout[0] / connectes));
+            t.envoyer(sender, "info-pas", "moyenne", String.format(Locale.FRENCH, "%.1f", cout[2]), "pire", String.format(Locale.FRENCH, "%.0f", cout[3]));
             if (moteur.erreurs() > 0) {
                 t.envoyer(sender, "info-erreurs", "erreurs", Integer.toString(moteur.erreurs()));
             }

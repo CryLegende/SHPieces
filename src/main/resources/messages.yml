@@ -56,6 +56,8 @@ chat:
   info: "&7&l« &e&lSH &8&l» &e{parcours} &7parcours, &e{pieces} &7pièces, &e{suivis} &7joueurs suivis dont &e{connectes} &7connectés."
   # {moyenne} {pire} : microsecondes par tick sur la dernière minute (un tick dure 50 000 microsecondes) · {par-joueur} la moyenne divisée par les joueurs connectés
   info-cout: "&7&l« &e&lSH &8&l» &7Le plugin prend &e{moyenne} µs &7par tick en moyenne et &e{pire} µs &7au pire, soit &e{par-joueur} µs &7par joueur connecté."
+  # Les mêmes mesures pour les seuls ticks où un pas de rotation part vers tous les joueurs : {moyenne} {pire} en microsecondes
+  info-pas: "&7&l« &e&lSH &8&l» &7Un tick où les pièces tournent prend &e{moyenne} µs &7en moyenne et &e{pire} µs &7au pire."
   # Écrit seulement s'il y en a eu. Le détail des dix premières est dans la console.
   info-erreurs: "&7&l« &6&lSH &8&l» &6{erreurs} &7erreur(s) d'affichage depuis le chargement, détail dans la console."
   # {raison} : ce qui manque sur ce serveur
