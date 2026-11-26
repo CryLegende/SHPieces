@@ -19,6 +19,7 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -342,14 +343,25 @@ final class Moteur implements Listener {
         });
     }
 
+    /** Un monde qui se charge réveille les pièces d'un parcours qui l'attendait ; les autres mondes ne concernent pas le plugin. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onMondeCharge(WorldLoadEvent e) {
-        plusTard(this::refaire);
+        String nom = e.getWorld().getName();
+        plusTard(() -> {
+            if (registre.parcours.values().stream().anyMatch(p -> p.monde.equals(nom))) {
+                refaire();
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onMondeDecharge(WorldUnloadEvent e) {
-        plusTard(this::refaire);
+        String nom = e.getWorld().getName();
+        plusTard(() -> {
+            if (registre.parcours.values().stream().anyMatch(p -> p.monde.equals(nom))) {
+                refaire();
+            }
+        });
     }
 
     Vue vue(Player p) {
@@ -689,7 +701,20 @@ final class Moteur implements Listener {
 
     /** Ni en spectateur, ni invisible : un staff qui se promène ne vide pas les chemins. */
     private static boolean peutRamasser(Player p) {
-        return p.getGameMode() != GameMode.SPECTATOR && !p.isDead() && !p.hasMetadata("vanished");
+        return p.getGameMode() != GameMode.SPECTATOR && !p.isDead() && !invisible(p);
+    }
+
+    /** Les plugins de vanish posent la métadonnée « vanished » ; certains la laissent à false quand le joueur reparaît. */
+    private static boolean invisible(Player p) {
+        if (!p.hasMetadata("vanished")) {
+            return false;
+        }
+        for (MetadataValue m : p.getMetadata("vanished")) {
+            if (m.asBoolean()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void ramasserPiece(Vue v, Piece p, Reglages reg, long maintenant) {
