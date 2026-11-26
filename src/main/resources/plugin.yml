@@ -1,0 +1,55 @@
+name: SHPieces
+version: '${project.version}'
+main: org.Cry_Legende.sHPieces.SHPieces
+api-version: '1.21'
+author: Cry_Legende
+description: Des pièces posées sur les chemins du spawn, que les joueurs ramassent en marchant dessus, affichées par paquets.
+softdepend:
+  - Vault
+  - PlaceholderAPI
+
+commands:
+  shpieces:
+    description: Administration de SHPieces.
+    usage: /<command> <trail|add|remove|show|tp|reset|info|reload>
+
+permissions:
+  shpieces.ramasser:
+    description: Ramasser les pièces en marchant dessus.
+    default: true
+  shpieces.admin:
+    description: Toutes les sous-commandes de /shpieces.
+    default: op
+    children:
+      shpieces.admin.trail: true
+      shpieces.admin.add: true
+      shpieces.admin.remove: true
+      shpieces.admin.show: true
+      shpieces.admin.tp: true
+      shpieces.admin.reset: true
+      shpieces.admin.info: true
+      shpieces.admin.reload: true
+  shpieces.admin.trail:
+    description: Créer, supprimer et lister les parcours.
+    default: op
+  shpieces.admin.add:
+    description: Ajouter une pièce à un parcours.
+    default: op
+  shpieces.admin.remove:
+    description: Retirer la pièce la plus proche.
+    default: op
+  shpieces.admin.show:
+    description: Voir toutes les pièces avec leur numéro, sans les ramasser.
+    default: op
+  shpieces.admin.tp:
+    description: Se téléporter à une pièce d'un parcours.
+    default: op
+  shpieces.admin.reset:
+    description: Remettre toutes les pièces d'un joueur.
+    default: op
+  shpieces.admin.info:
+    description: Voir l'état et le temps pris par le plugin.
+    default: op
+  shpieces.admin.reload:
+    description: Recharger config.yml, messages.yml et parcours.yml.
+    default: op

@@ -1,0 +1,326 @@
+package org.Cry_Legende.sHPieces;
+
+import org.bukkit.Color;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * config.yml lu et vérifié une fois. Une valeur absente du fichier du serveur prend celle du fichier du jar ; une
+ * valeur fausse arrête la lecture avec le nom de la clé, et l'ancienne configuration reste en place.
+ */
+record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Suite suite, Son son,
+                Retour retour, Fin fin, Apercu apercu) {
+
+    /** Ce que les joueurs voient d'une pièce, et jusqu'où. */
+    record Modele(double distance, double marge, int periode, double hauteur, boolean bedrock, int luminositeBloc,
+                  int luminositeCiel, List<Partie> parties) {
+    }
+
+    /**
+     * Un display de la pièce : un objet du jeu ou une tête à texture, à sa taille, son décalage et son angle propres.
+     * Les décalages et angles tournent avec la pièce.
+     */
+    record Partie(Material objet, String tete, String modele, ItemDisplay.ItemDisplayTransform contexte, float taille,
+                  float dx, float dy, float dz, float ax, float ay, float az) {
+    }
+
+    record Rotation(int tour, double flottement) {
+    }
+
+    record Prise(int periode, double rayon, double enDessous, double auDessus, double distanceMax) {
+    }
+
+    record Gain(double argent, List<String> commandes) {
+    }
+
+    record Suite(double delai, int[] demiTons) {
+    }
+
+    /** Nom d'un son du jeu (vide : aucun), volume et hauteur de base. */
+    record Son(String nom, float volume, float hauteur) {
+    }
+
+    record Retour(Particule particule, Texte texte, boolean barre, int croissance, float tailleDepart) {
+    }
+
+    record Particule(Particle type, int nombre, double etalement, double vitesse) {
+    }
+
+    /** Le texte qui monte au ramassage. */
+    record Texte(int duree, double montee, double hauteur, float taille, Color fond, boolean ombre,
+                 Display.Billboard orientation) {
+    }
+
+    record Fin(int minimum, Son son, List<String> commandes) {
+    }
+
+    record Apercu(double hauteur, float taille) {
+    }
+
+    // ------------------------------------------------------------------ lecture
+
+    /**
+     * @param fichier  config.yml du serveur
+     * @param defauts  config.yml du jar
+     */
+    static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts) {
+        Lecteur l = new Lecteur(fichier, defauts);
+
+        List<Partie> parties = new ArrayList<>();
+        List<?> liste = l.liste("affichage.pieces");
+        for (int i = 0; i < liste.size(); i++) {
+            parties.add(partie(l, "affichage.pieces[" + (i + 1) + "]", liste.get(i)));
+        }
+        if (parties.isEmpty()) {
+            throw new IllegalArgumentException("« affichage.pieces » : au moins un élément");
+        }
+        Modele modele = new Modele(l.reel("affichage.distance", 4, 128), l.reel("affichage.marge", 0, 32),
+                l.entier("affichage.periode", 2, 1200), l.reel("affichage.hauteur", -2, 4), l.bool("affichage.bedrock"),
+                l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15), parties);
+
+        Rotation rotation = new Rotation(l.entier("rotation.duree-tour", 0, 6000), l.reel("rotation.flottement", 0, 1));
+
+        Prise prise = new Prise(l.entier("ramassage.periode", 1, 20), l.reel("ramassage.rayon", 0.1, 4),
+                l.reel("ramassage.en-dessous", 0, 3), l.reel("ramassage.au-dessus", 0.5, 4), l.reel("ramassage.distance-max", 1, 64));
+
+        Gain gain = new Gain(l.reel("recompense.argent", 0, 1e9), commandes(l, "recompense.commandes"));
+
+        List<Integer> tons = l.entiers("serie.demi-tons");
+        if (tons.isEmpty()) {
+            throw new IllegalArgumentException("« serie.demi-tons » : au moins un nombre");
+        }
+        int[] demiTons = new int[tons.size()];
+        for (int i = 0; i < demiTons.length; i++) {
+            demiTons[i] = tons.get(i);
+        }
+        Suite suite = new Suite(l.reel("serie.delai", 0.1, 600), demiTons);
+
+        Son son = son(l, "son");
+
+        Retour retour = new Retour(
+                new Particule(l.particule("retour.particules.type"), l.entier("retour.particules.nombre", 0, 200),
+                        l.reel("retour.particules.etalement", 0, 2), l.reel("retour.particules.vitesse", 0, 5)),
+                new Texte(l.entier("retour.texte.duree", 6, Pas.DUREE_MAX), l.reel("retour.texte.montee", 0, 4),
+                        l.reel("retour.texte.hauteur", -1, 3), l.reel("retour.texte.taille", 0.1, 4), l.couleur("retour.texte.fond"),
+                        l.bool("retour.texte.ombre"), orientation(l)),
+                l.bool("retour.barre-d-action"), l.entier("retour.reapparition.duree", 0, 200),
+                l.reel("retour.reapparition.taille-depart", 0.001, 1));
+
+        Fin fin = new Fin(l.entier("termine.minimum", 2, 1000), son(l, "termine.son"), commandes(l, "termine.commandes"));
+
+        Apercu apercu = new Apercu(l.reel("apercu.hauteur", 0, 3), l.reel("apercu.taille", 0.1, 4));
+
+        return new Reglages(modele, rotation, l.entier("reapparition", 1, 604800), prise, gain, suite, son, retour, fin, apercu);
+    }
+
+    private static Son son(Lecteur l, String p) {
+        return new Son(l.son(p + ".nom"), l.reel(p + ".volume", 0, 4), l.reel(p + ".hauteur", Serie.HAUTEUR_MIN, Serie.HAUTEUR_MAX));
+    }
+
+    private static List<String> commandes(Lecteur l, String cle) {
+        List<String> out = new ArrayList<>();
+        for (String c : l.textesFacultatifs(cle)) {
+            String t = c.trim();
+            if (t.startsWith("/")) {
+                t = t.substring(1);
+            }
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    private static Display.Billboard orientation(Lecteur l) {
+        String o = l.texte("retour.texte.orientation").trim().toLowerCase(Locale.ROOT);
+        return switch (o) {
+            case "debout" -> Display.Billboard.VERTICAL;
+            case "face" -> Display.Billboard.CENTER;
+            default -> throw new IllegalArgumentException("« retour.texte.orientation » : « debout » ou « face », pas « " + o + " »");
+        };
+    }
+
+    private static Partie partie(Lecteur l, String chemin, Object brut) {
+        if (!(brut instanceof Map<?, ?> m)) {
+            throw new IllegalArgumentException("« " + chemin + " » : une liste de réglages (objet, taille, ...)");
+        }
+        String objet = chaine(m.get("objet")), tete = chaine(m.get("tete")), modele = chaine(m.get("modele"));
+        if (objet.isEmpty() == tete.isEmpty()) {
+            throw new IllegalArgumentException("« " + chemin + " » : « objet » ou « tete », un seul des deux");
+        }
+        Material materiau = null;
+        if (!objet.isEmpty()) {
+            materiau = Material.matchMaterial(objet);
+            if (materiau == null) {
+                throw new IllegalArgumentException("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu");
+            }
+        }
+        if (!modele.isEmpty() && NamespacedKey.fromString(modele) == null) {
+            throw new IllegalArgumentException("« " + chemin + ".modele » : « " + modele + " » n'est pas un nom de modèle (en minuscules, comme monpack:piece)");
+        }
+        String c = chaine(m.get("transformation")).isEmpty() ? "FIXED" : chaine(m.get("transformation")).toUpperCase(Locale.ROOT);
+        ItemDisplay.ItemDisplayTransform contexte;
+        try {
+            contexte = ItemDisplay.ItemDisplayTransform.valueOf(c);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("« " + chemin + ".transformation » : « " + c + " » n'existe pas (FIXED, GROUND, HEAD, GUI, NONE...)");
+        }
+        Object d = m.get("decalage"), a = m.get("angle");
+        return new Partie(materiau, tete, modele, contexte, nombre(m.get("taille"), 1, 0.05, 8, chemin + ".taille"),
+                nombre(sous(d, "x"), 0, -4, 4, chemin + ".decalage.x"), nombre(sous(d, "y"), 0, -4, 4, chemin + ".decalage.y"),
+                nombre(sous(d, "z"), 0, -4, 4, chemin + ".decalage.z"),
+                nombre(sous(a, "x"), 0, -360, 360, chemin + ".angle.x"), nombre(sous(a, "y"), 0, -360, 360, chemin + ".angle.y"),
+                nombre(sous(a, "z"), 0, -360, 360, chemin + ".angle.z"));
+    }
+
+    private static Object sous(Object m, String cle) {
+        return m instanceof Map<?, ?> map ? map.get(cle) : null;
+    }
+
+    private static String chaine(Object o) {
+        return o == null ? "" : String.valueOf(o).trim();
+    }
+
+    private static float nombre(Object o, double defaut, double min, double max, String chemin) {
+        if (o == null) {
+            return (float) defaut;
+        }
+        if (o instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max) {
+            return n.floatValue();
+        }
+        throw new IllegalArgumentException("« " + chemin + " » : un nombre de " + min + " à " + max);
+    }
+
+    // ------------------------------------------------------------------ lecteur
+
+    /** Lit une clé dans le fichier du serveur, sinon dans celui du jar, et dit laquelle est fausse. */
+    private static final class Lecteur {
+        private final YamlConfiguration fichier, defauts;
+
+        Lecteur(YamlConfiguration fichier, YamlConfiguration defauts) {
+            this.fichier = fichier;
+            this.defauts = defauts;
+        }
+
+        private Object valeur(String cle) {
+            Object v = fichier.get(cle);
+            if (v == null) {
+                v = defauts.get(cle);
+            }
+            if (v == null) {
+                throw new IllegalArgumentException("« " + cle + " » manque");
+            }
+            return v;
+        }
+
+        boolean bool(String cle) {
+            if (valeur(cle) instanceof Boolean b) {
+                return b;
+            }
+            throw new IllegalArgumentException("« " + cle + " » : true ou false");
+        }
+
+        int entier(String cle, int min, int max) {
+            if (valeur(cle) instanceof Number n && n.doubleValue() == n.intValue() && n.intValue() >= min && n.intValue() <= max) {
+                return n.intValue();
+            }
+            throw new IllegalArgumentException("« " + cle + " » : un nombre entier de " + min + " à " + max);
+        }
+
+        float reel(String cle, double min, double max) {
+            if (valeur(cle) instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max) {
+                return n.floatValue();
+            }
+            throw new IllegalArgumentException("« " + cle + " » : un nombre de " + min + " à " + max);
+        }
+
+        String texte(String cle) {
+            return String.valueOf(valeur(cle));
+        }
+
+        List<?> liste(String cle) {
+            if (valeur(cle) instanceof List<?> liste) {
+                return liste;
+            }
+            throw new IllegalArgumentException("« " + cle + " » : une liste");
+        }
+
+        /** Une liste de textes qui peut être vide, et alors écrite sans rien après les deux points. */
+        List<String> textesFacultatifs(String cle) {
+            Object v = fichier.get(cle);
+            if (v == null) {
+                v = defauts.get(cle);
+            }
+            if (v == null) {
+                return List.of();
+            }
+            if (v instanceof List<?> liste) {
+                List<String> out = new ArrayList<>(liste.size());
+                for (Object o : liste) {
+                    out.add(String.valueOf(o));
+                }
+                return out;
+            }
+            throw new IllegalArgumentException("« " + cle + " » : une liste");
+        }
+
+        List<Integer> entiers(String cle) {
+            List<Integer> out = new ArrayList<>();
+            for (Object o : liste(cle)) {
+                if (o instanceof Number n && n.doubleValue() == n.intValue()) {
+                    out.add(n.intValue());
+                } else {
+                    throw new IllegalArgumentException("« " + cle + " » : « " + o + " » n'est pas un nombre entier");
+                }
+            }
+            return out;
+        }
+
+        /** Nom d'un son du jeu, ou vide. Seule sa forme est vérifiée : un son que le jeu ne connaît pas ne s'entend pas, c'est tout. */
+        String son(String cle) {
+            String s = texte(cle).trim();
+            if (!s.isEmpty() && NamespacedKey.fromString(s) == null) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un nom de son (en minuscules, comme entity.item.pickup)");
+            }
+            return s;
+        }
+
+        Particle particule(String cle) {
+            Particle p;
+            try {
+                p = Particle.valueOf(texte(cle).toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + texte(cle) + " » n'est pas une particule du jeu");
+            }
+            // celles qui demandent une couleur, un bloc ou un objet ne peuvent pas être lancées telles quelles
+            if (p.getDataType() != Void.class) {
+                throw new IllegalArgumentException("« " + cle + " » : la particule « " + texte(cle) + " » a besoin d'un réglage en plus (couleur, bloc...), en choisir une autre");
+            }
+            return p;
+        }
+
+        Color couleur(String cle) {
+            String s = texte(cle).trim();
+            try {
+                if (s.startsWith("#") && s.length() == 7) {
+                    return Color.fromARGB(0xFF000000 | Integer.parseInt(s.substring(1), 16));
+                }
+                if (s.startsWith("#") && s.length() == 9) {
+                    return Color.fromARGB((int) Long.parseLong(s.substring(1), 16));
+                }
+            } catch (NumberFormatException ignored) {
+                // message commun plus bas
+            }
+            throw new IllegalArgumentException("« " + cle + " » : une couleur \"#RRGGBB\" ou \"#AARRGGBB\"");
+        }
+    }
+}
