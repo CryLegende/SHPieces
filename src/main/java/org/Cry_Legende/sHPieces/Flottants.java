@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHPieces;
 
 import net.kyori.adventure.text.Component;
-import org.bukkit.Color;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.TextDisplay;

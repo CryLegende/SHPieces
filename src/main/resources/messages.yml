@@ -22,6 +22,7 @@ chat:
   usage-add: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces add <parcours>&7."
   usage-tp: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces tp <parcours> [numéro]&7."
   usage-reset: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces reset <joueur>&7."
+  permission: "&7&l« &c&lSH &8&l» &7Tu n'as pas le droit d'utiliser cette commande."
   joueur-seulement: "&7&l« &c&lSH &8&l» &7Cette commande se fait &cen jeu&7."
 
   # {id} identifiant · {nom} nom affiché · {monde} monde

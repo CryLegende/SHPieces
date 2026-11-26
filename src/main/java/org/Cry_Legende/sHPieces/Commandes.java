@@ -33,7 +33,12 @@ final class Commandes implements TabExecutor {
         Textes textes = plugin.textes();
         String sous = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         if (!SOUS_COMMANDES.contains(sous) || !sender.hasPermission("shpieces.admin." + sous)) {
-            textes.envoyer(sender, "usage", "sous-commandes", String.join("|", permises(sender)));
+            List<String> permises = permises(sender);
+            if (permises.isEmpty()) {
+                textes.envoyer(sender, "permission");
+            } else {
+                textes.envoyer(sender, "usage", "sous-commandes", String.join("|", permises));
+            }
             return true;
         }
         Moteur moteur = plugin.moteur();

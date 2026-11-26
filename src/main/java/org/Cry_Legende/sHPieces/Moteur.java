@@ -71,8 +71,10 @@ final class Moteur implements Listener {
     private int tours;
     private int erreurs;
     private int[] ids = new int[64];
-    /** Temps passé par le plugin sur le fil principal : la minute en cours, puis la dernière minute pleine. */
-    private long nanos, pire, nanosMinute, pireMinute, ticksMinute;
+    /** Temps passé par le plugin sur le fil principal, sur la dernière minute glissante : douze tranches de cent ticks. */
+    private static final int TRANCHES = 12, TICKS_TRANCHE = 100;
+    private final long[] nanos = new long[TRANCHES], pires = new long[TRANCHES], ticks = new long[TRANCHES];
+    private int tranche;
 
     Moteur(SHPieces plugin, Pont pont) {
         this.plugin = plugin;
@@ -150,17 +152,17 @@ final class Moteur implements Listener {
             }
         }
         t = System.nanoTime() - debut;
-        nanos += t;
-        if (t > pire) {
-            pire = t;
+        nanos[tranche] += t;
+        if (t > pires[tranche]) {
+            pires[tranche] = t;
         }
-        ticksMinute++;
+        if (++ticks[tranche] == TICKS_TRANCHE) {
+            tranche = (tranche + 1) % TRANCHES;
+            nanos[tranche] = 0;
+            pires[tranche] = 0;
+            ticks[tranche] = 0;
+        }
         if (tick % 1200 == 0) {
-            nanosMinute = nanos;
-            pireMinute = pire;
-            nanos = 0;
-            pire = 0;
-            ticksMinute = 0;
             purger(maintenant);
         }
     }
@@ -908,11 +910,14 @@ final class Moteur implements Listener {
 
     // ------------------------------------------------------------------ état, pour /shpieces info
 
-    /** Microsecondes par tick sur la dernière minute pleine (ou la minute en cours) : moyenne, puis pire tick. */
+    /** Microsecondes par tick sur la dernière minute (moins si le plugin tourne depuis moins longtemps) : moyenne, puis pire tick. */
     double[] cout() {
-        if (nanosMinute > 0) {
-            return new double[] {nanosMinute / 1200.0 / 1000.0, pireMinute / 1000.0};
+        long somme = 0, pire = 0, n = 0;
+        for (int i = 0; i < TRANCHES; i++) {
+            somme += nanos[i];
+            pire = Math.max(pire, pires[i]);
+            n += ticks[i];
         }
-        return new double[] {ticksMinute == 0 ? 0 : nanos / (double) ticksMinute / 1000.0, pire / 1000.0};
+        return new double[] {n == 0 ? 0 : somme / (double) n / 1000.0, pire / 1000.0};
     }
 }
