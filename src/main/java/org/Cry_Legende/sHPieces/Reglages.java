@@ -21,16 +21,16 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 Retour retour, Fin fin, Apercu apercu) {
 
     /** Ce que les joueurs voient d'une pièce, et jusqu'où. */
-    record Modele(double distance, double marge, int periode, double hauteur, boolean bedrock, int luminositeBloc,
+    record Modele(double distance, double marge, int periode, int reprise, double hauteur, boolean bedrock, int luminositeBloc,
                   int luminositeCiel, List<Partie> parties) {
     }
 
     /**
-     * Un display de la pièce : un objet du jeu ou une tête à texture, à sa taille, son décalage et son angle propres.
-     * Les décalages et angles tournent avec la pièce.
+     * Un display de la pièce : un objet du jeu ou une tête à texture, à sa taille (une par axe), son décalage et son angle
+     * propres. Les décalages et angles tournent avec la pièce.
      */
-    record Partie(Material objet, String tete, String modele, ItemDisplay.ItemDisplayTransform contexte, float taille,
-                  float dx, float dy, float dz, float ax, float ay, float az) {
+    record Partie(Material objet, String tete, String modele, ItemDisplay.ItemDisplayTransform contexte, float tx, float ty,
+                  float tz, float dx, float dy, float dz, float ax, float ay, float az) {
     }
 
     record Rotation(int tour, double flottement) {
@@ -84,7 +84,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             throw new IllegalArgumentException("« affichage.pieces » : au moins un élément");
         }
         Modele modele = new Modele(l.reel("affichage.distance", 4, 128), l.reel("affichage.marge", 0, 32),
-                l.entier("affichage.periode", 2, 1200), l.reel("affichage.hauteur", -2, 4), l.bool("affichage.bedrock"),
+                l.entier("affichage.periode", 2, 1200), l.entier("affichage.reprise", 0, 200), l.reel("affichage.hauteur", -2, 4), l.bool("affichage.bedrock"),
                 l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15), parties);
 
         Rotation rotation = new Rotation(l.entier("rotation.duree-tour", 0, 6000), l.reel("rotation.flottement", 0, 1));
@@ -175,7 +175,18 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             throw new IllegalArgumentException("« " + chemin + ".transformation » : « " + c + " » n'existe pas (FIXED, GROUND, HEAD, GUI, NONE...)");
         }
         Object d = m.get("decalage"), a = m.get("angle");
-        return new Partie(materiau, tete, modele, contexte, nombre(m.get("taille"), 1, 0.05, 8, chemin + ".taille"),
+        float tx, ty, tz;
+        Object taille = m.get("taille");
+        if (taille instanceof Map<?, ?> axes) {
+            tx = nombre(axes.get("x"), 1, 0.01, 8, chemin + ".taille.x");
+            ty = nombre(axes.get("y"), 1, 0.01, 8, chemin + ".taille.y");
+            tz = nombre(axes.get("z"), 1, 0.01, 8, chemin + ".taille.z");
+        } else if (taille == null || taille instanceof Number) {
+            tx = ty = tz = nombre(taille, 1, 0.01, 8, chemin + ".taille");
+        } else {
+            throw new IllegalArgumentException("« " + chemin + ".taille » : un nombre, ou x, y et z");
+        }
+        return new Partie(materiau, tete, modele, contexte, tx, ty, tz,
                 nombre(sous(d, "x"), 0, -4, 4, chemin + ".decalage.x"), nombre(sous(d, "y"), 0, -4, 4, chemin + ".decalage.y"),
                 nombre(sous(d, "z"), 0, -4, 4, chemin + ".decalage.z"),
                 nombre(sous(a, "x"), 0, -360, 360, chemin + ".angle.x"), nombre(sous(a, "y"), 0, -360, 360, chemin + ".angle.y"),

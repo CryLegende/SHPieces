@@ -102,11 +102,16 @@ final class Fabrique {
         return new Etiquette(a, a.ajout(piece.x, cy, piece.z, 0f), a.donnees());
     }
 
-    /** La pose d'un display : décalage, angle et taille de la configuration, multipliés par « facteur » pour l'effet de réapparition. */
-    private static Transformation pose(Reglages.Partie p, float facteur) {
+    /**
+     * La pose d'un display. Décalage = translation de la transformation, telle quelle ; angle = rotation gauche, le produit
+     * Rx(x) · Ry(y) · Rz(z) en degrés (JOML rotateXYZ : un point subit z, puis y, puis x) ; taille = échelle par axe,
+     * appliquée au modèle avant la rotation ; rotation droite inchangée. « facteur » multiplie le décalage et chaque axe de
+     * la taille : l'effet de réapparition.
+     */
+    static Transformation pose(Reglages.Partie p, float facteur) {
         Quaternionf angle = new Quaternionf().rotateXYZ((float) Math.toRadians(p.ax()), (float) Math.toRadians(p.ay()), (float) Math.toRadians(p.az()));
-        float t = p.taille() * facteur;
-        return new Transformation(new Vector3f(p.dx() * facteur, p.dy() * facteur, p.dz() * facteur), angle, new Vector3f(t, t, t), new Quaternionf());
+        return new Transformation(new Vector3f(p.dx() * facteur, p.dy() * facteur, p.dz() * facteur), angle,
+                new Vector3f(p.tx() * facteur, p.ty() * facteur, p.tz() * facteur), new Quaternionf());
     }
 
     /** L'objet d'un display : un objet du jeu, éventuellement avec son modèle, ou une tête à texture. */

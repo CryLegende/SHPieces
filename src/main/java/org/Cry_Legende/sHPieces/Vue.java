@@ -33,6 +33,13 @@ final class Vue {
     boolean aRevoir = true;
     /** Prochain passage même sans mouvement : un chunk qui arrive, une permission qui change. */
     long prochain;
+    /** Rien ne lui est envoyé avant ce tick : son jeu finit de charger (arrivée, mort, changement de monde). */
+    long pret;
+    /**
+     * Dernier tick où ce qu'il a reçu a pu se perdre (mort, téléportation, changement de monde, fin de chargement). Toute
+     * pièce qu'on croit montrée et qui lui est apparue avant ce tick lui est renvoyée au prochain passage. 0 : aucun doute.
+     */
+    long doute;
 
     /** Les pièces qu'il voit, par numéro et dans l'ordre où il les a reçues. */
     final BitSet vus = new BitSet();

@@ -2,6 +2,7 @@ package org.Cry_Legende.sHPieces;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
+import io.papermc.paper.event.player.PlayerClientLoadedWorldEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.GameMode;
@@ -269,6 +270,7 @@ final class Moteur implements Listener {
         }
         Vue v = new Vue(p, etat, tours++);
         v.prochain = tick + (v.tour % 10);
+        v.pret = tick + plugin.reglages().modele().reprise();
         Vue ancienne = vues.put(id, v);
         if (ancienne != null) {
             detacher(ancienne, false);
@@ -318,7 +320,10 @@ final class Moteur implements Listener {
         });
     }
 
-    /** Le client oublie toutes ses entités en changeant de monde : on les lui retire quand même, puis on repart de zéro. */
+    /**
+     * Le client oublie toutes ses entités en changeant de monde : on les lui retire quand même, puis on repart de zéro, sans
+     * rien envoyer avant qu'il ait fini de charger.
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorld(PlayerChangedWorldEvent e) {
         UUID id = e.getPlayer().getUniqueId();
@@ -326,33 +331,61 @@ final class Moteur implements Listener {
             Vue v = vues.get(id);
             if (v != null) {
                 detacher(v, true);
+                douter(v, plugin.reglages().modele().reprise());
             }
         });
     }
 
-    /** Une téléportation ou une réapparition ne compte pas comme un trajet : les pièces entre les deux points ne sont pas ramassées. */
+    /**
+     * Une téléportation ne compte pas comme un trajet : les pièces entre les deux points ne sont pas ramassées. Tout ce que le
+     * joueur a reçu avant devient douteux et lui est renvoyé au prochain passage.
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         plusTard(() -> {
             Vue v = vues.get(id);
             if (v != null) {
-                v.dValide = false;
-                v.aRevoir = true;
+                douter(v, 0);
             }
         });
     }
 
+    /** Mort : le jeu du joueur recharge, ce qu'il avait reçu est douteux et rien ne part avant qu'il ait fini. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         plusTard(() -> {
             Vue v = vues.get(id);
             if (v != null) {
-                v.dValide = false;
+                douter(v, plugin.reglages().modele().reprise());
+            }
+        });
+    }
+
+    /**
+     * Le jeu du joueur dit qu'il a fini de charger : les pièces partent maintenant, et ce qui est parti pendant qu'il chargeait
+     * encore (l'attente de reprise s'était écoulée) est renvoyé.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChargement(PlayerClientLoadedWorldEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        plusTard(() -> {
+            Vue v = vues.get(id);
+            if (v != null) {
+                v.doute = tick;
+                v.pret = tick;
                 v.aRevoir = true;
             }
         });
+    }
+
+    /** Ce que le joueur a reçu jusqu'ici a pu se perdre : rien ne part pendant « attente » ticks, puis tout est renvoyé. */
+    private void douter(Vue v, int attente) {
+        v.doute = tick;
+        v.pret = Math.max(v.pret, tick + attente);
+        v.aRevoir = true;
+        v.dValide = false;
     }
 
     /** Un monde qui se charge réveille les pièces d'un parcours qui l'attendait ; les autres mondes ne concernent pas le plugin. */
@@ -454,6 +487,11 @@ final class Moteur implements Listener {
         }
         v.carte = carte.mondes.get(uid);
         Carte.CarteMonde cm = v.carte;
+        if (tick < v.pret) {
+            // son jeu charge encore : on ne lui envoie rien, on repasse dès qu'il est prêt
+            v.prochain = v.pret;
+            return;
+        }
         v.droit = v.joueur.hasPermission("shpieces.ramasser") && (reg.modele().bedrock() || !v.bedrock);
         double portee = reg.modele().distance(), limite = portee + reg.modele().marge();
         double hauteur = reg.modele().hauteur();
@@ -485,10 +523,24 @@ final class Moteur implements Listener {
         if (!autorise) {
             return;
         }
-        // celles qui arrivent à portée
         List<Object> lot = null;
         boolean objets = false;
         int pose = pas.actif() ? pas.apparition(tick, DELAI_MOUVEMENT) : 0;
+        // celles qu'il a reçues avant un doute : une pièce renvoyée sous le même numéro remplace l'ancienne chez lui
+        if (v.doute > 0) {
+            for (int i = 0; i < v.nombre; i++) {
+                if (v.apparu[i] < v.doute) {
+                    if (lot == null) {
+                        lot = new ArrayList<>(16);
+                    }
+                    objets |= emettre(v, v.liste[i], lot, false, pose);
+                    v.apparu[i] = tick;
+                    v.grandit[i] = false;
+                }
+            }
+            v.doute = 0;
+        }
+        // celles qui arrivent à portée
         Grille g = cm.large;
         int minX = g.cellule(v.px - portee), maxX = g.cellule(v.px + portee);
         int minZ = g.cellule(v.pz - portee), maxZ = g.cellule(v.pz + portee);
@@ -520,6 +572,11 @@ final class Moteur implements Listener {
     /** Ajoute la pièce à la vue du joueur et ses paquets d'apparition à « lot » ; vrai si elle a un objet à envoyer après. */
     private boolean ajouter(Vue v, Piece p, List<Object> lot, boolean grossit, int pose) {
         v.ajouter(p, tick, grossit && p.parties[0].croissance != null);
+        return emettre(v, p, lot, grossit, pose);
+    }
+
+    /** Les paquets d'apparition d'une pièce, sans toucher à la liste du joueur ; vrai si elle a un objet à envoyer après. */
+    private boolean emettre(Vue v, Piece p, List<Object> lot, boolean grossit, int pose) {
         boolean objet = false;
         for (Partie pt : p.parties) {
             lot.add(pt.ajout(pose));
@@ -624,7 +681,7 @@ final class Moteur implements Listener {
     private void retours(Vue v, Reglages reg, long maintenant) {
         Etat etat = v.etat;
         int n = etat.retours(maintenant);
-        if (n == 0 || !v.joueur.isOnline() || v.carte == null || !v.droit) {
+        if (n == 0 || !v.joueur.isOnline() || v.carte == null || !v.droit || tick < v.pret) {
             return;
         }
         Location l = v.joueur.getLocation(tampon);

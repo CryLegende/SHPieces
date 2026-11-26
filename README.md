@@ -32,6 +32,8 @@ suffit de passer dessus. Chaque joueur a les siennes.
 - **Parcours** : les pièces appartiennent à un parcours. En ramasser toutes avant que la première soit revenue le termine :
   son de réussite, message avec la durée et « nouveau record » si c'est son meilleur temps. Le meilleur temps par parcours
   et le total ramassé sont gardés dans les données du joueur.
+- **Pièce seule** : un parcours d'une seule pièce marche comme les autres, il ne se termine jamais (`termine.minimum`, 2 au
+  moins). C'est la façon de poser une pièce isolée.
 
 Utilisé sur : **Opale**.
 
@@ -56,6 +58,10 @@ Utilisé sur : **Opale**.
 - **Pas d'entité figée.** Chaque display garde le même numéro toute sa vie et son retrait est toujours envoyé :
   éloignement, ramassage, changement de monde, rechargement, arrêt du plugin. Les événements des joueurs (départ,
   réapparition, changement de monde, téléportation) ne font que déposer une tâche, exécutée sur le fil principal.
+- **Rien n'est supposé reçu.** Ce qui part vers un joueur dont le jeu recharge (arrivée, mort, changement de monde) peut se
+  perdre. Pendant `affichage.reprise` ticks rien ne lui est envoyé, ou jusqu'à ce que son jeu dise qu'il a fini de charger
+  (`PlayerClientLoadedWorldEvent`). Une mort, une téléportation ou ce message rendent douteux tout ce qu'il avait reçu avant :
+  le passage suivant renvoie ces pièces, sous le même numéro, ce qui remplace l'ancienne chez lui.
 - **Pas de protocole dans le code.** C'est le serveur qui écrit les données de ses propres entités ; le plugin ne connaît
   ni numéros de champs ni format de paquet. Les quelques noms internes dont il a besoin sont cherchés au démarrage : s'il
   en manque un après une mise à jour du serveur, le plugin le dit dans la console et n'affiche rien, sans gêner le reste.
@@ -124,7 +130,19 @@ ancien que le jar prend la valeur du jar. `parcours.yml` est écrit par les comm
 `/shpieces reload`. Le numéro d'une pièce ne change jamais et n'est jamais redonné.
 
 Le modèle d'une pièce est la liste `affichage.pieces` : un objet du jeu ou une tête à texture, sa taille, son décalage, son
-angle. Une pièce peut avoir deux displays, par exemple une tête et un halo. Rien d'autre à toucher pour changer son allure.
+angle. Une pièce peut avoir deux displays, par exemple deux plaques de tête. Rien d'autre à toucher pour changer son allure.
+
+La taille est un nombre, ou `x`, `y`, `z` pour une échelle par axe (une plaque aplatie sur `z`). Les trois réglages sont ceux
+de la transformation du display, telle que le jeu l'applique à un point du modèle : il est mis à l'échelle (`taille`), tourné
+(`angle`), puis déplacé (`decalage`).
+
+| Réglage | Devient |
+|---|---|
+| `decalage` | La translation de la transformation, telle quelle, en blocs. Ni mise à l'échelle ni tournée par `angle` ; elle tourne avec la pièce quand celle-ci tourne sur elle-même. |
+| `angle` | La rotation gauche, en degrés : Rx(x) · Ry(y) · Rz(z), soit JOML `rotateXYZ`. Un point du modèle subit d'abord la rotation de `z`, puis celle de `y`, puis celle de `x`. La rotation droite reste nulle. |
+| `taille` | L'échelle, par axe, appliquée au modèle avant la rotation. |
+
+La réapparition fait grossir la pièce en multipliant chaque axe de la taille, et le décalage, par `retour.reapparition.taille-depart`.
 
 ## Compilation
 

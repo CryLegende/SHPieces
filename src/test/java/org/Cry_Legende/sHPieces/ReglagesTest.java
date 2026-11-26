@@ -5,6 +5,7 @@ import org.bukkit.Particle;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
@@ -155,14 +156,119 @@ class ReglagesTest {
         assertEquals(2, r.modele().parties().size());
         Reglages.Partie tete = r.modele().parties().get(0);
         assertEquals("http://textures.minecraft.net/texture/abc", tete.tete());
-        assertEquals(0.5f, tete.taille());
+        assertEquals(0.5f, tete.tx());
+        assertEquals(0.5f, tete.ty());
+        assertEquals(0.5f, tete.tz());
         assertEquals(0.1f, tete.dy());
         assertEquals(0f, tete.dx());
         assertEquals(90f, tete.ax());
         Reglages.Partie fleur = r.modele().parties().get(1);
         assertEquals(Material.SUNFLOWER, fleur.objet());
         assertEquals("monpack:piece", fleur.modele());
-        assertEquals(1f, fleur.taille());
+        assertEquals(1f, fleur.tx());
+        assertEquals(1f, fleur.tz());
+    }
+
+    /** Deux plaques de tête aplaties sur un axe : la taille se donne par axe. */
+    @Test
+    void tailleParAxe() {
+        Reglages r = Reglages.lire(yaml("""
+                affichage:
+                  pieces:
+                    - tete: eyJ0ZXh0dXJlcyI6e319
+                      transformation: NONE
+                      taille:
+                        x: 1
+                        y: 1
+                        z: 0.1875
+                      decalage:
+                        x: 0
+                        y: 0.25
+                        z: 0
+                      angle:
+                        x: 0
+                        y: 180
+                        z: 0
+                    - tete: eyJ0ZXh0dXJlcyI6e319
+                      transformation: NONE
+                      taille:
+                        x: 1
+                        y: 1
+                        z: 0.1375
+                      decalage:
+                        x: 0.176777
+                        y: 0.176777
+                        z: 0
+                      angle:
+                        x: 0
+                        y: 180
+                        z: 45
+                """), jar());
+        assertEquals(2, r.modele().parties().size());
+        Reglages.Partie a = r.modele().parties().get(0), b = r.modele().parties().get(1);
+        assertEquals(ItemDisplay.ItemDisplayTransform.NONE, a.contexte());
+        assertEquals(1f, a.tx());
+        assertEquals(1f, a.ty());
+        assertEquals(0.1875f, a.tz());
+        assertEquals(0.25f, a.dy());
+        assertEquals(180f, a.ay());
+        assertEquals(0.1375f, b.tz());
+        assertEquals(0.176777f, b.dx());
+        assertEquals(0.176777f, b.dy());
+        assertEquals(45f, b.az());
+    }
+
+    @Test
+    void tailleParAxeIncomplete() {
+        // un axe absent vaut 1
+        Reglages r = Reglages.lire(yaml("""
+                affichage:
+                  pieces:
+                    - objet: GOLD_NUGGET
+                      taille:
+                        z: 0.5
+                """), jar());
+        Reglages.Partie p = r.modele().parties().get(0);
+        assertEquals(1f, p.tx());
+        assertEquals(1f, p.ty());
+        assertEquals(0.5f, p.tz());
+    }
+
+    @Test
+    void tailleFausseNommee() {
+        String e = erreur("""
+                affichage:
+                  pieces:
+                    - objet: GOLD_NUGGET
+                      taille:
+                        x: 1
+                        y: 1
+                        z: 100
+                """);
+        assertTrue(e.contains("affichage.pieces[1].taille.z"), e);
+        e = erreur("""
+                affichage:
+                  pieces:
+                    - objet: GOLD_NUGGET
+                      taille: grande
+                """);
+        assertTrue(e.contains("affichage.pieces[1].taille"), e);
+        e = erreur("""
+                affichage:
+                  pieces:
+                    - objet: GOLD_NUGGET
+                      taille:
+                        - 1
+                        - 1
+                        - 0.2
+                """);
+        assertTrue(e.contains("affichage.pieces[1].taille"), e);
+    }
+
+    @Test
+    void repriseApresUneArrivee() {
+        assertEquals(20, Reglages.lire(jar(), jar()).modele().reprise());
+        assertTrue(erreur("affichage:\n  reprise: -1").contains("affichage.reprise"));
     }
 
     @Test

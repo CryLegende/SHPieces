@@ -51,6 +51,9 @@ affichage:
   # Ticks entre deux contrôles d'un joueur qui ne bouge pas (chunk qui arrive, permission qui change). Un joueur qui bouge
   # d'un bloc est contrôlé tout de suite.
   periode: 40
+  # Ticks sans rien envoyer à un joueur qui vient d'arriver, de mourir ou de changer de monde, le temps que son jeu finisse de
+  # charger. Dès que son jeu le dit, les pièces partent ; ce qui est parti trop tôt est renvoyé.
+  reprise: 20
   # Hauteur du centre de la pièce au-dessus de sa position enregistrée, celle des pieds d'un joueur qui la ramasse
   hauteur: 1.0
   # Les joueurs Bedrock voient et ramassent les pièces
@@ -64,9 +67,13 @@ affichage:
   #                    l'adresse de l'image (http://textures.minecraft.net/texture/...). Un seul des deux.
   #   modele           Facultatif, avec objet : le modèle de l'objet (monpack:piece).
   #   transformation   Comment le jeu pose l'objet : FIXED, GROUND, HEAD, GUI, NONE, THIRDPERSON_RIGHTHAND...
-  #   taille           Échelle du display.
-  #   decalage         Décalage du display par rapport au centre de la pièce, en blocs : x, y, z.
-  #   angle            Rotation propre du display : x, y, z. Décalage et angle tournent avec la pièce.
+  #   taille           Échelle du display : un nombre, ou x, y, z pour une échelle par axe (une plaque aplatie sur z). Elle
+  #                    s'applique au modèle avant la rotation de angle. Un axe absent vaut 1.
+  #   decalage         Translation du display par rapport au centre de la pièce, en blocs : x, y, z. Elle n'est ni mise à
+  #                    l'échelle ni tournée par angle.
+  #   angle            Rotation propre du display, en degrés : x, y, z. Un point du modèle tourne d'abord de z, puis de y,
+  #                    puis de x (la rotation gauche de la transformation est Rx · Ry · Rz).
+  #   Décalage et angle tournent avec la pièce quand elle tourne sur elle-même.
   pieces:
     - objet: GOLD_NUGGET
       transformation: FIXED
