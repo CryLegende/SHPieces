@@ -62,6 +62,10 @@ class ReglagesTest {
         assertEquals(0.9f, r.prise().rayon());
         assertEquals(15, r.modele().luminositeBloc());
         assertEquals(Particle.WAX_ON, r.retour().particule().type());
+        // le gain naît devant le joueur : le texte à 1,6 bloc, 1,2 bloc au-dessus de ses pieds, les particules à 0,8
+        assertEquals(1.6, r.retour().texte().devant(), 1e-6);
+        assertEquals(1.2, r.retour().texte().hauteur(), 1e-6);
+        assertEquals(0.8, r.retour().particule().devant(), 1e-6);
         // le tour par défaut se découpe en 4 pas de 15 ticks
         assertEquals(15, Pas.pour(r.rotation().tour()).duree);
     }
@@ -269,6 +273,21 @@ class ReglagesTest {
     void repriseApresUneArrivee() {
         assertEquals(20, Reglages.lire(jar(), jar()).modele().reprise());
         assertTrue(erreur("affichage:\n  reprise: -1").contains("affichage.reprise"));
+    }
+
+    @Test
+    void gainDevantLeJoueur() {
+        Reglages r = Reglages.lire(yaml("""
+                retour:
+                  texte:
+                    devant: 0
+                  particules:
+                    devant: 3
+                """), jar());
+        assertEquals(0.0, r.retour().texte().devant());
+        assertEquals(3.0, r.retour().particule().devant());
+        assertTrue(erreur("retour:\n  texte:\n    devant: -1").contains("retour.texte.devant"));
+        assertTrue(erreur("retour:\n  particules:\n    devant: 20").contains("retour.particules.devant"));
     }
 
     @Test

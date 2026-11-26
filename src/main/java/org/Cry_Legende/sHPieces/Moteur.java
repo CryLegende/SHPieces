@@ -63,6 +63,8 @@ final class Moteur implements Listener {
     /** Les tâches différées, une file par délai : chacune est triée par construction. */
     private final ArrayDeque<Tache> objets = new ArrayDeque<>(), mouvements = new ArrayDeque<>(), fins = new ArrayDeque<>();
     private final Location tampon = new Location(null, 0, 0, 0);
+    /** Direction à plat du joueur au ramassage, réutilisée d'un ramassage à l'autre. */
+    private final double[] direction = new double[2];
 
     private volatile Carte carte = Carte.VIDE;
     private Registre registre = new Registre();
@@ -761,10 +763,26 @@ final class Moteur implements Listener {
                         continue;
                     }
                     if (peutRamasser(v.joueur)) {
-                        ramasserPiece(v, p, reg, maintenant);
+                        ramasserPiece(v, p, reg, maintenant, l, sx, sz);
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Distance, à partir du joueur et dans la direction donnée, du premier bloc qui arrête le regard ; « max » si rien ne
+     * l'arrête sur cette longueur. Les blocs que l'on traverse (herbe, fleurs) ne comptent pas.
+     */
+    private double libre(Location l, double hauteur, double dx, double dz, double max) {
+        try {
+            Location depart = new Location(l.getWorld(), l.getX(), hauteur, l.getZ());
+            org.bukkit.util.RayTraceResult r = l.getWorld().rayTraceBlocks(depart, new org.bukkit.util.Vector(dx, 0, dz), max,
+                    org.bukkit.FluidCollisionMode.NEVER, true);
+            return r == null ? max + Devant.MARGE : r.getHitPosition().distance(depart.toVector());
+        } catch (RuntimeException e) {
+            // un monde qu'on ne sait pas lire à cet instant : le texte part à la distance voulue
+            return max + Devant.MARGE;
         }
     }
 
@@ -786,7 +804,8 @@ final class Moteur implements Listener {
         return false;
     }
 
-    private void ramasserPiece(Vue v, Piece p, Reglages reg, long maintenant) {
+    /** « l » : où est le joueur ; « mx », « mz » : son déplacement à plat depuis le contrôle précédent. */
+    private void ramasserPiece(Vue v, Piece p, Reglages reg, long maintenant, Location l, double mx, double mz) {
         Player joueur = v.joueur;
         Etat etat = v.etat;
         Textes textes = plugin.textes();
@@ -813,16 +832,34 @@ final class Moteur implements Listener {
 
         double cx = p.x, cy = p.y + reg.modele().hauteur(), cz = p.z;
         Reglages.Particule part = reg.retour().particule();
+        Reglages.Texte style = reg.retour().texte();
+        // le texte et les particules naissent devant le joueur, dans le sens où il va, s'il le demande ; sinon sur la pièce
+        double tx = cx, ty = cy + style.hauteur(), tz = cz, qx = cx, qz = cz;
+        if (style.devant() > 0 || part.devant() > 0) {
+            Devant.direction(mx, mz, l.getYaw(), direction);
+            double depart = l.getY() + style.hauteur();
+            double libre = libre(l, depart, direction[0], direction[1], Math.max(style.devant(), part.devant()));
+            if (style.devant() > 0) {
+                double d = Devant.distance(style.devant(), libre);
+                tx = l.getX() + direction[0] * d;
+                tz = l.getZ() + direction[1] * d;
+                ty = depart;
+            }
+            if (part.devant() > 0) {
+                double d = Devant.distance(part.devant(), libre);
+                qx = l.getX() + direction[0] * d;
+                qz = l.getZ() + direction[1] * d;
+            }
+        }
         if (part.nombre() > 0) {
-            joueur.spawnParticle(part.type(), cx, cy, cz, part.nombre(), part.etalement(), part.etalement(), part.etalement(), part.vitesse());
+            joueur.spawnParticle(part.type(), qx, cy, qz, part.nombre(), part.etalement(), part.etalement(), part.etalement(), part.vitesse());
         }
         String argent = Textes.montant(reg.gain().argent()), serie = Integer.toString(rang + 1);
         String flottant = rang > 0 ? textes.texte("flottant.texte-serie", "argent", argent, "serie", serie)
                 : textes.texte("flottant.texte", "argent", argent, "serie", serie);
-        Reglages.Texte style = reg.retour().texte();
         if (flottants != null && !flottant.isEmpty()) {
             List<Object> lot = new ArrayList<>(2);
-            Flottants.Entree e = flottants.prendre(Textes.composant(flottant), cx, cy + style.hauteur(), cz, lot);
+            Flottants.Entree e = flottants.prendre(Textes.composant(flottant), tx, ty, tz, lot);
             envoyerLot(v, lot);
             mouvements.add(new Tache(tick + DELAI_MOUVEMENT, v, Genre.MONTER, tick, e));
             fins.add(new Tache(tick + style.duree(), v, Genre.FINIR, tick, e));

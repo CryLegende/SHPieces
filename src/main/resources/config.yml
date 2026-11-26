@@ -144,14 +144,21 @@ retour:
     nombre: 8
     etalement: 0.25
     vitesse: 0.05
+    # Distance devant le joueur, dans le sens où il va, où elle part ; 0 : à la place de la pièce. Devant lui, il la voit
+    # au lieu de la laisser derrière.
+    devant: 0.8
   # Le texte qui monte au ramassage (messages.yml, flottant), vu du joueur seul
   texte:
     # Ticks avant qu'il disparaisse (6 à 59)
     duree: 15
     # Blocs gagnés pendant ce temps
     montee: 1.0
-    # Hauteur de départ au-dessus de la pièce
-    hauteur: 0.4
+    # Distance devant le joueur où il naît, dans le sens où il va (son déplacement entre deux contrôles, son regard à plat
+    # s'il est immobile) ; 0 : à la place de la pièce. Il ne suit pas le joueur ensuite. Un bloc plein sur le chemin le
+    # rapproche jusqu'à l'air libre.
+    devant: 1.6
+    # Hauteur de départ : au-dessus des pieds du joueur quand devant dépasse 0, au-dessus du centre de la pièce sinon
+    hauteur: 1.2
     taille: 1.5
     fond: "#00000000"
     ombre: true

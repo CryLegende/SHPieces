@@ -52,11 +52,14 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
     record Retour(Particule particule, Texte texte, boolean barre, int croissance, float tailleDepart) {
     }
 
-    record Particule(Particle type, int nombre, double etalement, double vitesse) {
+    record Particule(Particle type, int nombre, double etalement, double vitesse, double devant) {
     }
 
-    /** Le texte qui monte au ramassage. */
-    record Texte(int duree, double montee, double hauteur, float taille, Color fond, boolean ombre,
+    /**
+     * Le texte qui monte au ramassage. « devant » : distance devant le joueur où il naît, 0 pour la place de la pièce ;
+     * « hauteur » se compte alors depuis les pieds du joueur, et depuis le centre de la pièce sinon.
+     */
+    record Texte(int duree, double montee, double hauteur, double devant, float taille, Color fond, boolean ombre,
                  Display.Billboard orientation) {
     }
 
@@ -108,9 +111,9 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
 
         Retour retour = new Retour(
                 new Particule(l.particule("retour.particules.type"), l.entier("retour.particules.nombre", 0, 200),
-                        l.reel("retour.particules.etalement", 0, 2), l.reel("retour.particules.vitesse", 0, 5)),
+                        l.reel("retour.particules.etalement", 0, 2), l.reel("retour.particules.vitesse", 0, 5), l.reel("retour.particules.devant", 0, 8)),
                 new Texte(l.entier("retour.texte.duree", 6, Pas.DUREE_MAX), l.reel("retour.texte.montee", 0, 4),
-                        l.reel("retour.texte.hauteur", -1, 3), l.reel("retour.texte.taille", 0.1, 4), l.couleur("retour.texte.fond"),
+                        l.reel("retour.texte.hauteur", -1, 3), l.reel("retour.texte.devant", 0, 8), l.reel("retour.texte.taille", 0.1, 4), l.couleur("retour.texte.fond"),
                         l.bool("retour.texte.ombre"), orientation(l)),
                 l.bool("retour.barre-d-action"), l.entier("retour.reapparition.duree", 0, 200),
                 l.reel("retour.reapparition.taille-depart", 0.001, 1));

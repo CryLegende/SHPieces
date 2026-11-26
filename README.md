@@ -28,7 +28,9 @@ suffit de passer dessus. Chaque joueur a les siennes.
   d'un cran (la gamme majeure par défaut, `serie.demi-tons`). Après le délai, il repart de la note de départ.
 - **Retour immédiat** : la pièce disparaît, une petite gerbe de particules, et un texte (`+50`, `+50 ×3` dans une série)
   qui monte et s'efface, sans fond, avec ombre, droit. Le son, les particules et le texte ne sont envoyés qu'au joueur
-  qui ramasse. La barre d'action est coupée par défaut.
+  qui ramasse. Le texte et les particules naissent devant lui, dans le sens où il va (son regard s'il est immobile) : celui
+  qui court voit son gain au lieu de le laisser derrière lui (`retour.texte.devant`, `retour.particules.devant`). Un mur
+  les rapproche jusqu'à l'air libre. La barre d'action est coupée par défaut.
 - **Parcours** : les pièces appartiennent à un parcours. En ramasser toutes avant que la première soit revenue le termine :
   son de réussite, message avec la durée et « nouveau record » si c'est son meilleur temps. Le meilleur temps par parcours
   et le total ramassé sont gardés dans les données du joueur.
