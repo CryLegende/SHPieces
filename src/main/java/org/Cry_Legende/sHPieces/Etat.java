@@ -3,11 +3,17 @@ package org.Cry_Legende.sHPieces;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.UUID;
+import java.util.random.RandomGenerator;
 
 /**
- * Ce que le plugin retient d'un joueur : les pièces qu'il a ramassées et quand elles lui reviennent, sa série en cours, et
- * un reflet de son total gardé dans ses données. Il est gardé après sa déconnexion, pour que se déconnecter ne fasse pas
- * revenir les pièces, et oublié quand il ne sert plus.
+ * Ce que le plugin retient d'un joueur : les pièces qu'il a ramassées et quand elles lui reviennent, l'allure de chaque
+ * pièce pour lui (émeraude ou non), sa série en cours, et un reflet de son total et de ses émeraudes gardés dans ses
+ * données. Il est gardé après sa déconnexion, pour que se déconnecter ne fasse pas revenir les pièces, et oublié quand il
+ * ne sert plus.
+ * <p>
+ * Seuls le total et les émeraudes sont écrits, dans les données du joueur ; le reste vit en mémoire. Après un
+ * redémarrage, ou une fois oublié l'état d'un joueur parti, toutes ses pièces sont là et l'allure de chacune est tirée de
+ * nouveau.
  * <p>
  * Modifié sur le fil principal seulement. Les champs lus par PlaceholderAPI, qui peut venir d'un autre fil, sont volatils.
  */
@@ -16,6 +22,12 @@ final class Etat {
     final UUID uuid;
     /** Les pièces qu'il a ramassées et qui ne sont pas revenues, par numéro de pièce. */
     final BitSet collectees = new BitSet();
+    /**
+     * Les pièces dont l'allure est tirée pour lui, par numéro, et parmi elles celles qui sont sorties en émeraude. Un
+     * tirage tient jusqu'à ce qu'il ramasse la pièce. Il n'est pas écrit sur le disque : un redémarrage le refait.
+     */
+    final BitSet tirees = new BitSet();
+    final BitSet enEmeraude = new BitSet();
 
     private int[] ids = new int[16];
     private long[] retoursMs = new long[16];
@@ -29,8 +41,9 @@ final class Etat {
     volatile int rang;
     volatile long dernierMs = Serie.AUCUN;
 
-    /** Reflet des données du joueur : le total ramassé depuis le début. */
+    /** Reflet des données du joueur : le total ramassé depuis le début, et combien de ces pièces étaient en émeraude. */
     volatile int total;
+    volatile int emeraudes;
     boolean charge;
     /** Quand le joueur est parti, pour oublier son état une fois tout revenu ; 0 tant qu'il est là. */
     long departMs;
@@ -52,7 +65,10 @@ final class Etat {
         return finMs;
     }
 
+    /** La pièce ramassée lui revient à « retourMs » ; son allure sera tirée de nouveau quand elle lui sera remontrée. */
     void ajouter(int id, long retourMs) {
+        tirees.clear(id);
+        enEmeraude.clear(id);
         if (collectees.get(id)) {
             return;
         }
@@ -96,10 +112,33 @@ final class Etat {
         return revenu;
     }
 
-    /** Toutes les pièces lui reviennent et sa série repart. Son total ne bouge pas. */
+    /**
+     * La pièce est-elle en émeraude pour lui ? Tirée la première fois qu'on le demande, avec « chance » de 0 à 1, puis
+     * gardée jusqu'à ce qu'il la ramasse : la revoir, quoi qu'il ait fait entre-temps, ne la tire pas de nouveau. Une
+     * chance nulle ne tire rien et la montre en or.
+     */
+    boolean emeraude(int id, double chance, RandomGenerator hasard) {
+        if (chance <= 0) {
+            return false;
+        }
+        if (!tirees.get(id)) {
+            tirees.set(id);
+            if (hasard.nextDouble() < chance) {
+                enEmeraude.set(id);
+            }
+        }
+        return enEmeraude.get(id);
+    }
+
+    /**
+     * Toutes les pièces lui reviennent, l'allure de chacune sera tirée de nouveau, et sa série repart. Son total et ses
+     * émeraudes ne bougent pas.
+     */
     void oublier() {
         n = 0;
         collectees.clear();
+        tirees.clear();
+        enEmeraude.clear();
         prochainRetourMs = Long.MAX_VALUE;
         finMs = Long.MIN_VALUE;
         rang = 0;
@@ -122,6 +161,12 @@ final class Etat {
         }
         n = reste;
         prochainRetourMs = prochain;
+        for (int id = tirees.nextSetBit(0); id >= 0; id = tirees.nextSetBit(id + 1)) {
+            if (!carte.parNumero.containsKey(id)) {
+                tirees.clear(id);
+                enEmeraude.clear(id);
+            }
+        }
     }
 
     /** Une série en cours à ce moment ? Ce que montre %shpieces_serie% : le nombre de pièces de la série. */

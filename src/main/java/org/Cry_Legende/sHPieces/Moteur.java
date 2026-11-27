@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -59,7 +60,9 @@ final class Moteur implements Listener {
 
     final SHPieces plugin;
     final Pont pont;
-    private final NamespacedKey cleTotal;
+    private final NamespacedKey cleTotal, cleEmeraudes;
+    /** Le tirage des pièces émeraude, sur le fil principal seulement. */
+    private final SplittableRandom hasard = new SplittableRandom();
     private final ConcurrentLinkedQueue<Runnable> file = new ConcurrentLinkedQueue<>();
     private final List<Vue> liste = new ArrayList<>();
     private final Map<UUID, Vue> vues = new HashMap<>();
@@ -95,6 +98,7 @@ final class Moteur implements Listener {
         this.plugin = plugin;
         this.pont = pont;
         this.cleTotal = new NamespacedKey(plugin, "total");
+        this.cleEmeraudes = new NamespacedKey(plugin, "emeraudes");
     }
 
     void atelier(Atelier atelier) {
@@ -308,13 +312,15 @@ final class Moteur implements Listener {
     }
 
     /**
-     * Relit le total gardé dans les données du joueur. Les meilleurs temps des parcours de SHPieces 1 n'ont plus de sens :
-     * ils sont effacés.
+     * Relit le total et les émeraudes gardés dans les données du joueur. Les meilleurs temps des parcours de SHPieces 1
+     * n'ont plus de sens : ils sont effacés.
      */
     private void charger(Player p, Etat etat) {
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         Integer total = pdc.get(cleTotal, PersistentDataType.INTEGER);
         etat.total = total == null ? 0 : total;
+        Integer emeraudes = pdc.get(cleEmeraudes, PersistentDataType.INTEGER);
+        etat.emeraudes = emeraudes == null ? 0 : emeraudes;
         List<NamespacedKey> anciennes = null;
         for (NamespacedKey k : pdc.getKeys()) {
             if (k.getNamespace().equals(cleTotal.getNamespace()) && k.getKey().startsWith("record.")) {
@@ -634,6 +640,8 @@ final class Moteur implements Listener {
 
     /** Les paquets d'apparition d'une pièce, sans toucher à la liste du joueur ; vrai si elle a un objet à envoyer après. */
     private boolean emettre(Vue v, Piece p, List<Object> lot, boolean grossit, int pose) {
+        // émeraude ou non, c'est décidé avant que rien ne parte : son objet, deux ticks plus tard, est déjà le bon
+        boolean emeraude = emeraude(v, p);
         boolean objet = false;
         for (Partie pt : p.parties) {
             lot.add(pt.ajout(pose));
@@ -641,7 +649,7 @@ final class Moteur implements Listener {
             if (d != null) {
                 lot.add(d);
             }
-            objet |= pt.objet != null;
+            objet |= pt.objet(emeraude) != null;
         }
         if (v.editeur != null) {
             numero(v, p, lot);
@@ -685,7 +693,7 @@ final class Moteur implements Listener {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    /** Envoie leur objet aux pièces que ce joueur a vues apparaître à ce tick, s'il les voit toujours. */
+    /** Envoie leur objet, d'or ou d'émeraude, aux pièces que ce joueur a vues apparaître à ce tick, s'il les voit encore. */
     private void reveler(Vue v, long spawn) {
         if (!v.joueur.isOnline()) {
             return;
@@ -693,17 +701,28 @@ final class Moteur implements Listener {
         List<Object> lot = null;
         for (int i = 0; i < v.nombre; i++) {
             if (v.apparu[i] == spawn) {
-                for (Partie pt : v.liste[i].parties) {
-                    if (pt.objet != null) {
+                Piece p = v.liste[i];
+                boolean emeraude = emeraude(v, p);
+                for (Partie pt : p.parties) {
+                    Object o = pt.objet(emeraude);
+                    if (o != null) {
                         if (lot == null) {
                             lot = new ArrayList<>(8);
                         }
-                        lot.add(pt.objet);
+                        lot.add(o);
                     }
                 }
             }
         }
         envoyerLot(v, lot);
+    }
+
+    /**
+     * La pièce est-elle en émeraude pour ce joueur ? Tirée la première fois qu'on le demande, gardée jusqu'à ce qu'il la
+     * ramasse ({@link Etat#emeraude}). Un éditeur la voit toujours en or, et rien n'est tiré quand emeraude.chance vaut 0.
+     */
+    private boolean emeraude(Vue v, Piece p) {
+        return v.editeur == null && v.etat.emeraude(p.id, plugin.reglages().emeraude().chance() / 100.0, hasard);
     }
 
     /** Les pièces apparues à ce tick par réapparition prennent leur taille, en glissant. */
@@ -874,6 +893,9 @@ final class Moteur implements Listener {
         Player joueur = v.joueur;
         Etat etat = v.etat;
         Textes textes = plugin.textes();
+        // ce qu'il voit, tiré avant que la pièce lui soit montrée ; ramassée, elle l'oublie (Etat.ajouter)
+        boolean emeraude = emeraude(v, p);
+        Reglages.Emeraude em = reg.emeraude();
 
         int i = v.index(p);
         if (i >= 0) {
@@ -890,13 +912,19 @@ final class Moteur implements Listener {
         etat.rang = rang;
         etat.dernierMs = maintenant;
         etat.total++;
-        joueur.getPersistentDataContainer().set(cleTotal, PersistentDataType.INTEGER, etat.total);
+        PersistentDataContainer pdc = joueur.getPersistentDataContainer();
+        pdc.set(cleTotal, PersistentDataType.INTEGER, etat.total);
+        if (emeraude) {
+            etat.emeraudes++;
+            pdc.set(cleEmeraudes, PersistentDataType.INTEGER, etat.emeraudes);
+        }
 
-        Reglages.Son son = reg.son();
+        // une pièce émeraude a son son, qui monte de même dans une série ; sans nom, c'est celui des pièces d'or
+        Reglages.Son son = emeraude && !em.son().nom().isEmpty() ? em.son() : reg.son();
         jouer(joueur, son, Serie.hauteur(son.hauteur(), reg.suite().demiTons(), rang));
 
         double cx = p.x, cy = p.y + reg.modele().hauteur(), cz = p.z;
-        Reglages.Particule part = reg.retour().particule();
+        Reglages.Particule part = emeraude ? em.particule() : reg.retour().particule();
         Reglages.Texte style = reg.retour().texte();
         // le texte et les particules naissent devant le joueur, dans le sens où il va, s'il le demande ; sinon sur la pièce
         double tx = cx, ty = cy + style.hauteur(), tz = cz, qx = cx, qz = cz;
@@ -919,9 +947,16 @@ final class Moteur implements Listener {
         if (part.nombre() > 0) {
             joueur.spawnParticle(part.type(), qx, cy, qz, part.nombre(), part.etalement(), part.etalement(), part.etalement(), part.vitesse());
         }
-        String argent = Textes.montant(reg.gain().argent()), serie = Integer.toString(rang + 1);
-        String flottant = rang > 0 ? textes.texte("flottant.texte-serie", "argent", argent, "serie", serie)
-                : textes.texte("flottant.texte", "argent", argent, "serie", serie);
+        double gain = emeraude ? em.argent(reg.gain().argent()) : reg.gain().argent();
+        String argent = Textes.montant(gain), serie = Integer.toString(rang + 1);
+        String flottant;
+        if (emeraude) {
+            flottant = rang > 0 ? textes.texte("flottant.texte-serie-emeraude", "argent", argent, "serie", serie)
+                    : textes.texte("flottant.texte-emeraude", "argent", argent, "serie", serie);
+        } else {
+            flottant = rang > 0 ? textes.texte("flottant.texte-serie", "argent", argent, "serie", serie)
+                    : textes.texte("flottant.texte", "argent", argent, "serie", serie);
+        }
         Reglages.Palier palier = reg.palier();
         boolean auPalier = Reglages.Palier.atteint(etat.total, palier.tousLes());
         if (auPalier) {
@@ -942,16 +977,26 @@ final class Moteur implements Listener {
             fins.add(new Tache(tick + style.duree(), v, Genre.FINIR, tick, e));
         }
         if (reg.retour().barre()) {
-            String barre = textes.texte("barre.texte", "argent", argent, "serie", serie);
+            String barre = emeraude ? textes.texte("barre.texte-emeraude", "argent", argent, "serie", serie)
+                    : textes.texte("barre.texte", "argent", argent, "serie", serie);
             if (!barre.isEmpty()) {
                 joueur.sendActionBar(Textes.composant(barre));
             }
         }
-        textes.envoyer(joueur, "piece", "argent", argent, "serie", serie);
+        if (emeraude) {
+            textes.envoyer(joueur, "piece-emeraude", "argent", argent, "serie", serie);
+        } else {
+            textes.envoyer(joueur, "piece", "argent", argent, "serie", serie);
+        }
 
-        plugin.payer(joueur, reg.gain().argent());
+        plugin.payer(joueur, gain);
         for (String c : reg.gain().commandes()) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
+        }
+        if (emeraude) {
+            for (String c : em.commandes()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
+            }
         }
         if (auPalier) {
             for (String c : palier.commandes()) {
@@ -1110,7 +1155,10 @@ final class Moteur implements Listener {
         v.editeur = e;
     }
 
-    /** Remet toutes les pièces d'un joueur. */
+    /**
+     * Remet toutes les pièces d'un joueur. Leur allure est oubliée avec le reste : quand des pièces émeraude peuvent
+     * sortir, celles qu'il voit lui sont remontrées, tirées de nouveau, pour qu'il ramasse toujours ce qu'il voit.
+     */
     void oublier(UUID uuid) {
         Etat e = etats.get(uuid);
         if (e != null) {
@@ -1118,6 +1166,9 @@ final class Moteur implements Listener {
         }
         Vue v = vues.get(uuid);
         if (v != null) {
+            if (v.editeur == null && plugin.reglages().emeraude().active()) {
+                detacher(v, v.joueur.isOnline());
+            }
             v.aRevoir = true;
         }
     }

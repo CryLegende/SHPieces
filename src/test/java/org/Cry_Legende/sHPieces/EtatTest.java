@@ -2,17 +2,33 @@ package org.Cry_Legende.sHPieces;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Ce qu'un joueur a ramassé et quand ça lui revient. */
+/** Ce qu'un joueur a ramassé, quand ça lui revient, et l'allure de chaque pièce pour lui. */
 class EtatTest {
+
+    /** Un tirage qui sort toujours le plus petit nombre (émeraude dès que la chance dépasse 0), et un qui sort le plus grand. */
+    private static final RandomGenerator BAS = () -> 0L, HAUT = () -> -1L;
 
     private static Etat etat() {
         return new Etat(UUID.randomUUID());
+    }
+
+    /** Un tirage qui sort toujours le plus petit nombre et compte combien de fois on l'a fait. */
+    private static final class Compteur implements RandomGenerator {
+        int tirages;
+
+        @Override
+        public long nextLong() {
+            tirages++;
+            return 0L;
+        }
     }
 
     private static Carte carte(int... numeros) {
@@ -115,5 +131,78 @@ class EtatTest {
         assertEquals(0, e.ramassees());
         assertFalse(e.collectees.get(3));
         assertEquals(Long.MAX_VALUE, e.prochainRetour());
+    }
+
+    /**
+     * Une pièce sortie en émeraude le reste, quoi que sortent les tirages suivants, jusqu'à ce qu'il la ramasse ; une pièce
+     * d'or aussi. Ramassée, elle oublie son allure ; revenue, elle est tirée de nouveau.
+     */
+    @Test
+    void allureGardeeJusquAuRamassage() {
+        Etat e = etat();
+        assertTrue(e.emeraude(5, 0.1, BAS));
+        assertTrue(e.emeraude(5, 0.1, HAUT), "la revoir ne la tire pas de nouveau");
+        assertFalse(e.emeraude(6, 0.1, HAUT));
+        assertFalse(e.emeraude(6, 0.1, BAS), "une pièce d'or reste d'or");
+        e.ajouter(5, 301_000);
+        assertFalse(e.tirees.get(5));
+        assertFalse(e.enEmeraude.get(5));
+        assertTrue(e.tirees.get(6), "les autres gardent la leur");
+        assertEquals(1, e.retours(301_000));
+        assertFalse(e.emeraude(5, 0.1, HAUT), "revenue, elle est tirée de nouveau");
+        assertTrue(e.tirees.get(5));
+    }
+
+    /** Un seul tirage par apparition, aussi souvent qu'on demande son allure ; un de plus après un ramassage. */
+    @Test
+    void unTirageParApparition() {
+        Etat e = etat();
+        Compteur c = new Compteur();
+        for (int i = 0; i < 10; i++) {
+            assertTrue(e.emeraude(7, 0.5, c));
+        }
+        assertEquals(1, c.tirages);
+        e.ajouter(7, 1000);
+        e.retours(1000);
+        e.emeraude(7, 0.5, c);
+        assertEquals(2, c.tirages);
+    }
+
+    /** Chance nulle : rien n'est tiré, la pièce est d'or. Chance pleine : toujours émeraude. */
+    @Test
+    void chanceNulleOuPleine() {
+        Etat e = etat();
+        Compteur c = new Compteur();
+        assertFalse(e.emeraude(3, 0, c));
+        assertEquals(0, c.tirages);
+        assertFalse(e.tirees.get(3));
+        assertTrue(e.emeraude(4, 1, HAUT));
+        SplittableRandom hasard = new SplittableRandom(1);
+        for (int id = 10; id < 1010; id++) {
+            assertTrue(e.emeraude(id, 1, hasard));
+        }
+    }
+
+    /** /shpieces reset oublie toutes les allures, sans toucher au compte des émeraudes ; une pièce retirée oublie la sienne. */
+    @Test
+    void oublierEtReconcilierEffacentLesAllures() {
+        Etat e = etat();
+        e.emeraude(1, 0.5, BAS);
+        e.emeraude(2, 0.5, BAS);
+        e.emeraude(3, 0.5, HAUT);
+        e.reconcilier(carte(1, 3));
+        assertTrue(e.enEmeraude.get(1));
+        assertFalse(e.tirees.get(2));
+        assertFalse(e.enEmeraude.get(2));
+        assertTrue(e.tirees.get(3));
+        assertFalse(e.enEmeraude.get(3));
+        e.emeraudes = 4;
+        e.total = 12;
+        e.oublier();
+        assertTrue(e.tirees.isEmpty());
+        assertTrue(e.enEmeraude.isEmpty());
+        assertEquals(4, e.emeraudes, "reset ne remet pas les émeraudes à zéro");
+        assertEquals(12, e.total);
+        assertFalse(e.emeraude(1, 0.5, HAUT), "tirée de nouveau");
     }
 }

@@ -29,12 +29,16 @@ final class Fabrique {
     private final Reglages reglages;
     private final Pas pas;
     private final List<ItemStack> objets;
+    /** Les objets des mêmes displays pour une pièce émeraude ; vide quand les pièces émeraude sont coupées. */
+    private final List<ItemStack> emeraudes;
 
     Fabrique(Pont pont, Reglages reglages) {
         this.pont = pont;
         this.reglages = reglages;
         this.pas = Pas.pour(reglages.rotation().tour());
         this.objets = reglages.modele().parties().stream().map(Fabrique::objet).toList();
+        Reglages.Emeraude e = reglages.emeraude();
+        this.emeraudes = e.active() ? e.objets().stream().map(Fabrique::objet).toList() : List.of();
     }
 
     Pas pas() {
@@ -65,6 +69,7 @@ final class Fabrique {
             List<?>[] pleines = pont.separer(pont.valeurs(a.handle));
             Object objet = pleines[1].isEmpty() ? null : pont.donnees(a.id, pleines[1]);
             Object donnees = pleines[0].isEmpty() ? null : pont.donnees(a.id, pleines[0]);
+            Object emeraude = emeraude(a, i);
             Object petites = donnees, grossit = null;
             if (croissance > 0) {
                 d.setTransformation(pose(p, depart));
@@ -77,9 +82,25 @@ final class Fabrique {
                 List<?> changes = pont.changements(a.handle);
                 grossit = changes == null || changes.isEmpty() ? null : pont.donnees(a.id, changes);
             }
-            parties[i] = new Partie(a, pont, pas, cx, cy, cz, amplitude, donnees, petites, objet, grossit);
+            parties[i] = new Partie(a, pont, pas, cx, cy, cz, amplitude, donnees, petites, objet, emeraude, grossit);
         }
         return parties;
+    }
+
+    /**
+     * Le paquet d'objet du display numéro « i » pour une pièce émeraude ; null quand elles sont coupées. Une pièce
+     * émeraude ne diffère que par cet objet : le display le prend le temps d'en tirer le paquet, puis reprend son objet
+     * d'or. À faire avant de lire ses changements, pour qu'aucun objet ne parte avec eux.
+     */
+    private Object emeraude(Affichage a, int i) {
+        if (i >= emeraudes.size()) {
+            return null;
+        }
+        ItemDisplay d = a.objet();
+        d.setItemStack(emeraudes.get(i));
+        List<?> objet = pont.separer(pont.valeurs(a.handle))[1];
+        d.setItemStack(objets.get(i));
+        return objet.isEmpty() ? null : pont.donnees(a.id, objet);
     }
 
     /**
@@ -156,21 +177,31 @@ final class Fabrique {
                 new Vector3f(p.tx() * facteur, p.ty() * facteur, p.tz() * facteur), new Quaternionf());
     }
 
-    /** L'objet d'un display : un objet du jeu, éventuellement avec son modèle, ou une tête à texture. */
+    /** L'objet d'un display de affichage.pieces. */
     static ItemStack objet(Reglages.Partie p) {
-        if (!p.tete().isEmpty()) {
-            ItemStack tete = new ItemStack(Material.PLAYER_HEAD);
-            SkullMeta meta = (SkullMeta) tete.getItemMeta();
-            PlayerProfile profil = Bukkit.createProfile(UUID.nameUUIDFromBytes(p.tete().getBytes(StandardCharsets.UTF_8)), "SHPieces");
-            profil.setProperty(new ProfileProperty("textures", texture(p.tete())));
+        return objet(p.objet(), p.tete(), p.modele());
+    }
+
+    /** L'objet d'un display d'une pièce émeraude (emeraude.objets). */
+    static ItemStack objet(Reglages.Objet o) {
+        return objet(o.objet(), o.tete(), o.modele());
+    }
+
+    /** Un objet du jeu, éventuellement avec son modèle, ou une tête à texture quand « tete » n'est pas vide. */
+    private static ItemStack objet(Material materiau, String tete, String modele) {
+        if (!tete.isEmpty()) {
+            ItemStack t = new ItemStack(Material.PLAYER_HEAD);
+            SkullMeta meta = (SkullMeta) t.getItemMeta();
+            PlayerProfile profil = Bukkit.createProfile(UUID.nameUUIDFromBytes(tete.getBytes(StandardCharsets.UTF_8)), "SHPieces");
+            profil.setProperty(new ProfileProperty("textures", texture(tete)));
             meta.setPlayerProfile(profil);
-            tete.setItemMeta(meta);
-            return tete;
+            t.setItemMeta(meta);
+            return t;
         }
-        ItemStack objet = new ItemStack(p.objet());
-        if (!p.modele().isEmpty()) {
+        ItemStack objet = new ItemStack(materiau);
+        if (!modele.isEmpty()) {
             ItemMeta meta = objet.getItemMeta();
-            meta.setItemModel(NamespacedKey.fromString(p.modele()));
+            meta.setItemModel(NamespacedKey.fromString(modele));
             objet.setItemMeta(meta);
         }
         return objet;

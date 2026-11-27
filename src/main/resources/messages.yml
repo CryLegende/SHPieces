@@ -10,6 +10,8 @@
 chat:
   # Écrit à chaque pièce ramassée : vide, pour ne pas remplir le chat. {argent} gain · {serie} rang dans la série
   piece: ""
+  # À sa place pour une pièce émeraude (emeraude de config.yml), vide aussi. {argent} gain · {serie} rang dans la série
+  piece-emeraude: ""
 
   # {sous-commandes} celles que l'émetteur peut utiliser, séparées par |
   usage: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces <{sous-commandes}>&7."
@@ -77,13 +79,19 @@ flottant:
   texte: "&a+{argent} SHCoins"
   # Dès la deuxième pièce d'une série
   texte-serie: "&a+{argent} SHCoins &2×{serie}"
-  # La ligne de plus, sous le gain, de la pièce qui atteint le palier (palier de config.yml). {total} : le total atteint.
-  # Les placeholders de PlaceholderAPI y sont remplacés pour le joueur. Vide : pas de ligne de plus.
+  # Les deux mêmes pour une pièce émeraude (emeraude de config.yml), avec son gain
+  texte-emeraude: "&2+{argent} SHCoins ✦"
+  texte-serie-emeraude: "&2+{argent} SHCoins ✦ &a×{serie}"
+  # La ligne de plus, sous le gain d'or ou d'émeraude, de la pièce qui atteint le palier (palier de config.yml).
+  # {total} : le total atteint. Les placeholders de PlaceholderAPI y sont remplacés pour le joueur. Vide : pas de ligne de
+  # plus.
   palier: "&b+1 exp de network%shnetworklevel_bonus_texte%"
 
 # Barre d'action (retour.barre-d-action de config.yml) : {argent} · {serie}
 barre:
   texte: "&a+{argent} SHCoins &7(/money)"
+  # Pour une pièce émeraude
+  texte-emeraude: "&2+{argent} SHCoins ✦ &7(/money)"
 
 # Le mode édition
 editeur:

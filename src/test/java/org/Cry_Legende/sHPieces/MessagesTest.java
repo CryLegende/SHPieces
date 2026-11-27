@@ -78,6 +78,20 @@ class MessagesTest {
         assertEquals("&b+1 exp de network%shnetworklevel_bonus_texte%", m.getString("flottant.palier"));
     }
 
+    /** Les textes d'une pièce émeraude : en vert, marqués d'une étoile, avec les remplacements de ceux de l'or ; rien dans le chat. */
+    @Test
+    void gainsEmeraude() {
+        YamlConfiguration m = jar();
+        assertEquals("&2+{argent} SHCoins ✦", m.getString("flottant.texte-emeraude"));
+        assertEquals("&2+{argent} SHCoins ✦ &a×{serie}", m.getString("flottant.texte-serie-emeraude"));
+        assertEquals("&2+{argent} SHCoins ✦ &7(/money)", m.getString("barre.texte-emeraude"));
+        assertTrue(m.isString("chat.piece-emeraude"));
+        assertEquals("", m.getString("chat.piece-emeraude"));
+        for (String cle : List.of("flottant.texte", "flottant.texte-serie", "barre.texte", "chat.piece")) {
+            assertEquals(remplacements(m.getString(cle)), remplacements(m.getString(cle + "-emeraude")), cle);
+        }
+    }
+
     @Test
     void jamaisUnLibelleDeuxPointsValeur() {
         YamlConfiguration m = jar();

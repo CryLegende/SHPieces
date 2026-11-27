@@ -6,8 +6,8 @@ import org.bukkit.OfflinePlayer;
 import java.util.Locale;
 
 /**
- * Les placeholders de SHPieces : %shpieces_total% et %shpieces_serie%. Lus depuis n'importe quel fil : tout ce qu'ils lisent
- * est volatil ou concurrent.
+ * Les placeholders de SHPieces : %shpieces_total%, %shpieces_emeraudes% et %shpieces_serie%. Lus depuis n'importe quel fil :
+ * tout ce qu'ils lisent est volatil ou concurrent.
  */
 final class Expansion extends PlaceholderExpansion {
 
@@ -47,6 +47,9 @@ final class Expansion extends PlaceholderExpansion {
         String p = params.toLowerCase(Locale.ROOT);
         if (p.equals("total")) {
             return etat == null ? "0" : Integer.toString(etat.total);
+        }
+        if (p.equals("emeraudes")) {
+            return etat == null ? "0" : Integer.toString(etat.emeraudes);
         }
         if (p.equals("serie")) {
             long delai = Math.round(plugin.reglages().suite().delai() * 1000);

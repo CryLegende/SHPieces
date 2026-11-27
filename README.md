@@ -38,6 +38,17 @@ de passer dessus. Chaque joueur a les siennes.
   palier, le texte a deux lignes : le jeu le pose sur sa base et le fait grandir vers le haut, le gain monte d'une ligne
   et la ligne du palier prend sa place ; le bas du texte ne change pas et passe au-dessus de la caméra d'un joueur qui le
   rattrape.
+- **Pièces émeraude** : une pièce apparaît parfois en émeraude pour un joueur, au hasard (`emeraude.chance`, en pour cent ;
+  0 par défaut, ce qui les coupe), et rapporte `recompense.argent` × `emeraude.multiplicateur` (trois fois plus par
+  défaut), plus les commandes de `emeraude.commandes` après celles de `recompense.commandes`. Elle a ses objets
+  (`emeraude.objets`), son son (`emeraude.son`, qui monte de même dans une série), ses particules (`emeraude.particules`)
+  et ses textes (`flottant.texte-emeraude`, `flottant.texte-serie-emeraude`, `barre.texte-emeraude`, `chat.piece-emeraude`
+  de `messages.yml`) ; au palier, la ligne de plus s'écrit sous son gain comme sous un autre. Partout ailleurs elle compte
+  pour une pièce (total, série, palier), et elle ajoute un à `%shpieces_emeraudes%`, gardé dans les données du joueur.
+  Le tirage se fait quand la pièce devient disponible pour le joueur (la première fois qu'elle lui est montrée, ou à son
+  retour) et tient jusqu'à ce qu'il la ramasse : s'éloigner, mourir, changer de monde, se déconnecter un moment ou un
+  `/shpieces reload` qui garde la pièce ne le refont pas. Les tirages ne sont pas écrits sur le disque : un redémarrage
+  les refait, comme `/shpieces reset`. L'éditeur et la pièce fantôme montrent toujours la pièce d'or.
 
 Utilisé sur : **Opale**.
 
@@ -77,7 +88,7 @@ rangée de pièces.
 
 ## Comment il travaille
 
-- **Aucune entité sur le serveur.** Chaque pièce est un ou deux item display que le serveur fabrique sans les poser dans
+- **Aucune entité sur le serveur.** Chaque pièce est un item display ou plus, que le serveur fabrique sans les poser dans
   le monde ; seuls les joueurs à moins de `affichage.distance` blocs en reçoivent les paquets. Rien à suivre, à faire
   tourner ni à sauvegarder. Les paquets d'une pièce sont faits une fois et envoyés tels quels à chaque joueur. Les numéros
   et la pièce fantôme de l'éditeur sont faits de même.
@@ -89,6 +100,11 @@ rangée de pièces.
 - **Un display qui apparaît ne se bouge pas tout de suite.** Le jeu le ferait sauter à sa pose : le premier mouvement
   (rotation, croissance) part quatre ticks après l'apparition, et l'objet du display, qui n'arrive jamais avec son
   apparition, deux ticks après.
+- **Une pièce émeraude ne coûte rien de plus à envoyer.** Elle ne diffère de la pièce d'or que par l'objet de ses displays,
+  qui part déjà à part : chaque display a un second paquet d'objet, fait une fois avec les autres et le même pour tous les
+  joueurs, envoyé à la place du premier à celui pour qui la pièce est émeraude. L'apparition, la rotation et la croissance
+  ne changent pas. L'allure de la pièce est tirée avant que rien ne parte : le joueur ne voit jamais une pièce d'or devenir
+  verte. Avec `emeraude.chance` à 0, rien n'est tiré et aucun paquet de plus n'est fait.
 - **Flottement.** `rotation.flottement` fait monter et descendre la pièce, un aller-retour par tour, avec les mêmes
   paquets de pas. Mis à 0, la pièce reste à sa hauteur.
 - **Un seul travail par tick.** Une tâche, sur le fil principal. Un joueur est contrôlé un tick sur deux (ramassage,
@@ -151,6 +167,7 @@ marchent en console quand elles n'ont pas besoin d'une position. `editeur` et `a
 | Placeholder | Valeur |
 |---|---|
 | `%shpieces_total%` | Pièces ramassées depuis le début. |
+| `%shpieces_emeraudes%` | Pièces émeraude ramassées depuis le début. |
 | `%shpieces_serie%` | Pièces de la série en cours, 0 si elle est finie. |
 
 ## Configuration
@@ -189,6 +206,13 @@ de la transformation du display, telle que le jeu l'applique à un point du mod�
 
 La réapparition, comme une pose de l'éditeur, fait grossir la pièce en multipliant chaque axe de la taille, et le décalage,
 par `retour.reapparition.taille-depart`.
+
+Une pièce émeraude ne change que l'objet de chaque display : `emeraude.objets` en donne un par display de
+`affichage.pieces`, dans le même ordre, avec `objet` ou `tete` et `modele` comme dans `affichage.pieces` ; la
+transformation, la taille, le décalage et l'angle restent ceux de `affichage.pieces`. Quand `emeraude.chance` dépasse 0, il
+faut autant d'éléments que de displays, sinon la lecture s'arrête et nomme `emeraude.objets`. Le jar n'en donne qu'un, une
+émeraude pour sa pépite d'or : une pièce de deux plaques de tête demande deux têtes. Un `emeraude.son.nom` vide garde le son
+des autres pièces.
 
 ## Compilation
 

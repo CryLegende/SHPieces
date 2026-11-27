@@ -263,6 +263,13 @@ public final class SHPieces extends JavaPlugin {
                 throw new IllegalArgumentException("« affichage.pieces » : « " + p.objet() + " » n'est pas un objet que l'on peut tenir");
             }
         }
+        List<Reglages.Objet> emeraudes = r.emeraude().objets();
+        for (int i = 0; i < emeraudes.size(); i++) {
+            Material m = emeraudes.get(i).objet();
+            if (m != null && !m.isItem()) {
+                throw new IllegalArgumentException("« emeraude.objets[" + (i + 1) + "].objet » : « " + m + " » n'est pas un objet que l'on peut tenir");
+            }
+        }
         if (!r.edition().outil().objet().isItem()) {
             throw new IllegalArgumentException("« editeur.outil.objet » : « " + r.edition().outil().objet() + " » n'est pas un objet que l'on peut tenir");
         }

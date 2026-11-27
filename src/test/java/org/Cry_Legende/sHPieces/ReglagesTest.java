@@ -10,9 +10,11 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -407,6 +409,151 @@ class ReglagesTest {
     void sonVidePermis() {
         Reglages r = Reglages.lire(yaml("son:\n  nom: \"\""), jar());
         assertEquals("", r.son().nom());
+    }
+
+    private static YamlConfiguration opale() {
+        return YamlConfiguration.loadConfiguration(new InputStreamReader(
+                ReglagesTest.class.getResourceAsStream("/config-1.2-opale.yml"), StandardCharsets.UTF_8));
+    }
+
+    /** Les pièces émeraude du jar : coupées, trois fois l'argent, une émeraude pour la pépite d'or, leur son et leurs particules. */
+    @Test
+    void emeraudeParDefaut() {
+        Reglages.Emeraude e = Reglages.lire(jar(), jar()).emeraude();
+        assertEquals(0.0, e.chance());
+        assertFalse(e.active());
+        assertEquals(3.0, e.multiplicateur());
+        assertTrue(e.commandes().isEmpty());
+        assertEquals(1, e.objets().size());
+        assertEquals(Material.EMERALD, e.objets().get(0).objet());
+        assertEquals("", e.objets().get(0).tete());
+        assertEquals("", e.objets().get(0).modele());
+        assertEquals("block.note_block.chime", e.son().nom());
+        assertEquals(Particle.HAPPY_VILLAGER, e.particule().type());
+        assertEquals(0.8, e.particule().devant(), 1e-6);
+        assertEquals(150.0, e.argent(Reglages.lire(jar(), jar()).gain().argent()));
+    }
+
+    /** L'argent d'une pièce émeraude tombe juste au centime, même avec un multiplicateur que le fichier écrit en décimales. */
+    @Test
+    void argentEmeraudeAuCentime() {
+        Reglages r = Reglages.lire(yaml("""
+                recompense:
+                  argent: 12.5
+                emeraude:
+                  multiplicateur: 1.1
+                """), jar());
+        assertEquals(13.75, r.emeraude().argent(r.gain().argent()));
+        assertEquals(55.0, r.emeraude().argent(50));
+        assertEquals("55", Textes.montant(r.emeraude().argent(50)));
+        assertEquals(0.0, Reglages.lire(yaml("emeraude:\n  multiplicateur: 0"), jar()).emeraude().argent(50));
+    }
+
+    @Test
+    void emeraudeLue() {
+        Reglages r = Reglages.lire(yaml("""
+                affichage:
+                  pieces:
+                    - tete: eyJ0ZXh0dXJlcyI6e319
+                      taille: 0.5
+                    - objet: GOLD_NUGGET
+                emeraude:
+                  chance: 2.5
+                  multiplicateur: 4
+                  commandes:
+                    - /eco give %player% 10
+                  objets:
+                    - tete: http://textures.minecraft.net/texture/abc
+                    - objet: emerald
+                      modele: monpack:emeraude
+                  son:
+                    nom: ""
+                  particules:
+                    nombre: 0
+                """), jar());
+        Reglages.Emeraude e = r.emeraude();
+        assertEquals(2.5, e.chance(), 1e-6);
+        assertTrue(e.active());
+        assertEquals(4.0, e.multiplicateur());
+        assertEquals(List.of("eco give %player% 10"), e.commandes());
+        assertEquals(2, e.objets().size());
+        assertEquals("http://textures.minecraft.net/texture/abc", e.objets().get(0).tete());
+        assertNull(e.objets().get(0).objet());
+        assertEquals(Material.EMERALD, e.objets().get(1).objet());
+        assertEquals("monpack:emeraude", e.objets().get(1).modele());
+        // un nom vide : la pièce émeraude garde le son des autres
+        assertEquals("", e.son().nom());
+        assertEquals(0, e.particule().nombre());
+        assertEquals(Particle.HAPPY_VILLAGER, e.particule().type(), "le reste vient du jar");
+        // la pose des displays reste celle de affichage.pieces
+        assertEquals(0.5f, r.modele().parties().get(0).tx());
+    }
+
+    /** Dès que la chance dépasse 0, un objet par display ; à 0, n'importe quel nombre. */
+    @Test
+    void emeraudeUnObjetParDisplay() {
+        String e = erreur("""
+                emeraude:
+                  chance: 5
+                  objets:
+                    - objet: EMERALD
+                    - objet: EMERALD_BLOCK
+                """);
+        assertTrue(e.contains("emeraude.objets"), e);
+        e = erreur("""
+                emeraude:
+                  chance: 5
+                  objets: []
+                """);
+        assertTrue(e.contains("emeraude.objets"), e);
+        // les deux plaques d'Opale avec la seule émeraude du jar
+        YamlConfiguration opale = opale();
+        opale.set("emeraude.chance", 5);
+        e = assertThrows(IllegalArgumentException.class, () -> Reglages.lire(opale, jar())).getMessage();
+        assertTrue(e.contains("emeraude.objets"), e);
+        opale.set("emeraude.objets", List.of(java.util.Map.of("tete", "eyJ0ZXh0dXJlcyI6e319"), java.util.Map.of("tete", "eyJ0ZXh0dXJlcyI6e319")));
+        assertEquals(2, Reglages.lire(opale, jar()).emeraude().objets().size());
+        // coupées, le nombre ne compte pas
+        Reglages r = Reglages.lire(yaml("""
+                emeraude:
+                  chance: 0
+                  objets:
+                    - objet: EMERALD
+                    - objet: EMERALD_BLOCK
+                """), jar());
+        assertFalse(r.emeraude().active());
+        assertEquals(2, r.emeraude().objets().size());
+        assertFalse(Reglages.lire(yaml("emeraude:\n  objets: []"), jar()).emeraude().active());
+    }
+
+    @Test
+    void emeraudeChanceBornee() {
+        assertTrue(erreur("emeraude:\n  chance: -1").contains("emeraude.chance"));
+        assertTrue(erreur("emeraude:\n  chance: 100.5").contains("emeraude.chance"));
+        assertTrue(erreur("emeraude:\n  chance: souvent").contains("emeraude.chance"));
+        assertEquals(100.0, Reglages.lire(yaml("emeraude:\n  chance: 100"), jar()).emeraude().chance());
+        assertEquals(0.5, Reglages.lire(yaml("emeraude:\n  chance: 0.5"), jar()).emeraude().chance(), 1e-6);
+    }
+
+    @Test
+    void emeraudeValeursFaussesNommees() {
+        assertTrue(erreur("emeraude:\n  multiplicateur: -2").contains("emeraude.multiplicateur"));
+        assertTrue(erreur("emeraude:\n  multiplicateur: triple").contains("emeraude.multiplicateur"));
+        assertTrue(erreur("emeraude:\n  son:\n    nom: PAS UN SON").contains("emeraude.son.nom"));
+        assertTrue(erreur("emeraude:\n  son:\n    hauteur: 3").contains("emeraude.son.hauteur"));
+        assertTrue(erreur("emeraude:\n  particules:\n    type: DUST").contains("emeraude.particules.type"));
+        assertTrue(erreur("emeraude:\n  particules:\n    devant: 20").contains("emeraude.particules.devant"));
+        assertTrue(erreur("emeraude:\n  objets: EMERALD").contains("emeraude.objets"));
+        String e = erreur("emeraude:\n  objets:\n    - objet: PAS_UN_OBJET");
+        assertTrue(e.contains("emeraude.objets[1].objet"), e);
+        e = erreur("emeraude:\n  objets:\n    - objet: EMERALD\n      tete: eyJ0ZXh0dXJlcyI6e319");
+        assertTrue(e.contains("emeraude.objets[1]"), e);
+        e = erreur("emeraude:\n  objets:\n    - modele: monpack:emeraude");
+        assertTrue(e.contains("emeraude.objets[1]"), e);
+        e = erreur("emeraude:\n  objets:\n    - objet: EMERALD\n      modele: Mon Modèle");
+        assertTrue(e.contains("emeraude.objets[1].modele"), e);
+        e = erreur("emeraude:\n  objets:\n    - EMERALD");
+        assertTrue(e.contains("emeraude.objets[1]"), e);
     }
 
     @Test

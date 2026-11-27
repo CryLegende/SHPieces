@@ -4,7 +4,8 @@
 #
 # Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus. Chaque joueur a les siennes : une pièce
 # ramassée disparaît pour lui seul et lui revient après un délai, même s'il se déconnecte entre-temps. Ramasser plusieurs
-# pièces à la suite fait monter le son d'un cran à chaque pièce, et le gain qui s'affiche dit le rang dans la série.
+# pièces à la suite fait monter le son d'un cran à chaque pièce, et le gain qui s'affiche dit le rang dans la série. Une
+# pièce apparaît parfois en émeraude pour un joueur, au hasard, et rapporte plus (section emeraude).
 #
 # Les pièces sont des display envoyés par paquets aux seuls joueurs proches : le serveur ne garde aucune entité. La
 # rotation et le flottement sont un petit message par pas, que le jeu du joueur anime lui-même entre deux.
@@ -35,6 +36,7 @@
 #
 # Placeholders (PlaceholderAPI) :
 #   %shpieces_total%                    Pièces ramassées depuis le début.
+#   %shpieces_emeraudes%                Pièces émeraude ramassées depuis le début.
 #   %shpieces_serie%                    Pièces de la série en cours, 0 si elle est finie.
 #
 # Ramasser verse l'argent par Vault (SHCoins sur Opale) ; sans Vault, seules les commandes agissent.
@@ -63,7 +65,8 @@ affichage:
   luminosite:
     bloc: 15
     ciel: 15
-  # Les displays de chaque pièce, un à deux au plus. Chaque élément prend :
+  # Les displays de chaque pièce. Chacun coûte un petit paquet de plus à chaque pas de rotation, vers chaque joueur qui
+  # voit la pièce. Chaque élément prend :
   #   objet            Objet du jeu (GOLD_NUGGET). Ou bien tete : la texture d'une tête, soit sa valeur base64, soit
   #                    l'adresse de l'image (http://textures.minecraft.net/texture/...). Un seul des deux.
   #   modele           Facultatif, avec objet : le modèle de l'objet (monpack:piece).
@@ -183,6 +186,43 @@ retour:
     duree: 8
     # Taille de départ, en part de la taille pleine
     taille-depart: 0.05
+
+# Pièces émeraude : une pièce apparaît parfois en émeraude pour un joueur, au hasard, et rapporte plus. Elle est tirée
+# quand elle devient disponible pour lui (la première fois qu'elle lui est montrée, ou à son retour après reapparition),
+# et le reste jusqu'à ce qu'il la ramasse, même s'il s'éloigne, meurt, change de monde ou se déconnecte un moment, et
+# après un /shpieces reload qui la garde. /shpieces reset et un redémarrage du serveur tirent tout de nouveau. Ramassée,
+# elle compte pour une pièce comme une autre (total, série, palier) et ajoute un à %shpieces_emeraudes%. Ses textes sont
+# dans messages.yml (flottant.texte-emeraude, flottant.texte-serie-emeraude, barre.texte-emeraude, chat.piece-emeraude).
+# L'éditeur et la pièce fantôme montrent toujours les objets de affichage.pieces.
+emeraude:
+  # Chance, en pour cent, qu'une pièce apparaisse en émeraude pour un joueur : de 0 à 100, décimales permises (0.5).
+  # 0 : aucune pièce émeraude
+  chance: 0
+  # L'argent d'une pièce émeraude : recompense.argent multiplié par ce nombre
+  multiplicateur: 3
+  # Commandes lancées par la console à chaque pièce émeraude, après celles de recompense.commandes, sans « / ».
+  # %player% : le joueur. Chaque commande est une ligne commençant par un tiret. Aucune par défaut.
+  commandes:
+  # L'objet de chaque display pour une pièce émeraude : un élément par display de affichage.pieces, dans le même ordre,
+  # avec objet ou tete, et modele, comme dans affichage.pieces. La transformation, la taille, le décalage et l'angle
+  # restent ceux de affichage.pieces. Quand chance dépasse 0, il faut autant d'éléments que de displays.
+  objets:
+    - objet: EMERALD
+  # Son d'une pièce émeraude, à la place de celui des autres pièces (son), avec les mêmes demi-tons de série. Un nom
+  # vide garde celui des autres pièces.
+  son:
+    nom: block.note_block.chime
+    volume: 0.7
+    # Hauteur de la première pièce d'une série
+    hauteur: 1.0
+  # Gerbe de particules d'une pièce émeraude, à la place de retour.particules
+  particules:
+    type: HAPPY_VILLAGER
+    nombre: 10
+    etalement: 0.3
+    vitesse: 0.05
+    # Distance devant le joueur, dans le sens où il va, où elle part ; 0 : à la place de la pièce
+    devant: 0.8
 
 # Le mode édition (/shpieces editor). L'éditeur voit toutes les pièces, même celles qu'il a ramassées, avec leur numéro, et
 # n'en ramasse aucune. Le mode s'arrête par la commande, à la déconnexion, au changement de monde et à la mort.

@@ -18,6 +18,11 @@ final class Partie {
     final Object donneesPetites;
     /** L'objet du display, envoyé deux ticks après l'apparition ; null quand l'entité n'en montre pas. */
     final Object objet;
+    /**
+     * L'objet du même display pour une pièce émeraude, envoyé à la place du premier au joueur pour qui elle l'est ; null
+     * quand les pièces émeraude sont coupées ou que cet objet ne montre rien.
+     */
+    final Object objetEmeraude;
     /** La taille pleine, avec la durée d'interpolation : la pièce grossit jusque-là. Null quand l'effet est coupé. */
     final Object croissance;
     final Object retrait;
@@ -25,7 +30,7 @@ final class Partie {
     private final Object[] mouvements;
 
     Partie(Affichage affichage, Pont pont, Pas pas, double x, double y, double z, double amplitude, Object donnees,
-           Object donneesPetites, Object objet, Object croissance) {
+           Object donneesPetites, Object objet, Object objetEmeraude, Object croissance) {
         this.affichage = affichage;
         this.id = affichage.id;
         this.pont = pont;
@@ -37,10 +42,16 @@ final class Partie {
         this.donnees = donnees;
         this.donneesPetites = donneesPetites;
         this.objet = objet;
+        this.objetEmeraude = objetEmeraude;
         this.croissance = croissance;
         this.retrait = affichage.retrait();
         this.ajouts = new Object[Math.max(1, pas.nombre)];
         this.mouvements = new Object[Math.max(1, pas.nombre)];
+    }
+
+    /** Le paquet de l'objet que montre ce display, d'or ou d'émeraude ; null s'il n'y en a pas à envoyer. */
+    Object objet(boolean emeraude) {
+        return emeraude ? objetEmeraude : objet;
     }
 
     /** Le paquet d'apparition dans la pose numéro « pose » de la rotation. */

@@ -17,8 +17,8 @@ import java.util.Map;
  * config.yml lu et vérifié une fois. Une valeur absente du fichier du serveur prend celle du fichier du jar ; une
  * valeur fausse arrête la lecture avec le nom de la clé, et l'ancienne configuration reste en place.
  */
-record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Palier palier, Suite suite, Son son,
-                Retour retour, Edition edition, Liste liste) {
+record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Emeraude emeraude, Palier palier,
+                Suite suite, Son son, Retour retour, Edition edition, Liste liste) {
 
     /** Ce que les joueurs voient d'une pièce, et jusqu'où. */
     record Modele(double distance, double marge, int periode, int reprise, double hauteur, boolean bedrock, int luminositeBloc,
@@ -40,6 +40,33 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
     }
 
     record Gain(double argent, List<String> commandes) {
+    }
+
+    /** L'objet d'un display : un objet du jeu, avec son modèle s'il en a un, ou une tête à texture. */
+    record Objet(Material objet, String tete, String modele) {
+    }
+
+    /**
+     * Les pièces émeraude. « chance » : en pour cent, la chance qu'une pièce apparaisse en émeraude pour un joueur, 0 les
+     * coupe ; « multiplicateur » : l'argent de recompense.argent multiplié ; « commandes » : en plus de celles de
+     * recompense.commandes ; « objets » : l'objet de chaque display de affichage.pieces, dans le même ordre, le reste de
+     * leur pose ne change pas. Un « son » sans nom laisse celui des pièces d'or.
+     */
+    record Emeraude(double chance, double multiplicateur, List<String> commandes, List<Objet> objets, Son son,
+                    Particule particule) {
+
+        /** Des pièces émeraude peuvent-elles sortir ? */
+        boolean active() {
+            return chance > 0;
+        }
+
+        /**
+         * L'argent d'une pièce émeraude : « base », celui d'une autre pièce, multiplié, au centime près. Un multiplicateur
+         * décimal (1.1) ne laisse ainsi aucun reste de calcul, ni dans le texte ni sur le compte du joueur.
+         */
+        double argent(double base) {
+            return Math.round(base * multiplicateur * 100) / 100.0;
+        }
     }
 
     /** Des commandes chaque fois que le total d'un joueur atteint un multiple de « tousLes » ; 0 coupe le palier. */
@@ -129,6 +156,8 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
 
         Gain gain = new Gain(l.reel("recompense.argent", 0, 1e9), commandes(l, "recompense.commandes"));
 
+        Emeraude emeraude = emeraude(l, parties.size());
+
         Palier palier = new Palier(l.entier("palier.tous-les", 0, 1_000_000), commandes(l, "palier.commandes"));
 
         List<Integer> tons = l.entiers("serie.demi-tons");
@@ -143,9 +172,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
 
         Son son = son(l, "son");
 
-        Retour retour = new Retour(
-                new Particule(l.particule("retour.particules.type"), l.entier("retour.particules.nombre", 0, 200),
-                        l.reel("retour.particules.etalement", 0, 2), l.reel("retour.particules.vitesse", 0, 5), l.reel("retour.particules.devant", 0, 8)),
+        Retour retour = new Retour(particule(l, "retour.particules"),
                 new Texte(l.entier("retour.texte.duree", 6, Pas.DUREE_MAX), l.reel("retour.texte.montee", 0, 4),
                         l.reel("retour.texte.hauteur", -1, 3), l.reel("retour.texte.devant", 0, 8), l.reel("retour.texte.taille", 0.1, 4), l.couleur("retour.texte.fond"),
                         l.bool("retour.texte.ombre"), orientation(l)),
@@ -163,7 +190,36 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
 
         Liste liste = new Liste(l.entier("liste.plus-proches", 0, 50));
 
-        return new Reglages(modele, rotation, l.entier("reapparition", 1, 604800), prise, gain, palier, suite, son, retour, edition, liste);
+        return new Reglages(modele, rotation, l.entier("reapparition", 1, 604800), prise, gain, emeraude, palier, suite, son, retour,
+                edition, liste);
+    }
+
+    /**
+     * La section emeraude. Ses objets sont vérifiés comme ceux de affichage.pieces ; il en faut un par display dès que la
+     * chance dépasse 0, et n'importe quel nombre sinon.
+     */
+    private static Emeraude emeraude(Lecteur l, int displays) {
+        double chance = l.reel("emeraude.chance", 0, 100);
+        List<Objet> objets = new ArrayList<>();
+        List<?> elements = l.liste("emeraude.objets");
+        for (int i = 0; i < elements.size(); i++) {
+            String chemin = "emeraude.objets[" + (i + 1) + "]";
+            if (!(elements.get(i) instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("« " + chemin + " » : un objet ou une tête (objet ou tete, et modele)");
+            }
+            objets.add(objet(chemin, m));
+        }
+        if (chance > 0 && objets.size() != displays) {
+            throw new IllegalArgumentException("« emeraude.objets » : un élément par display de affichage.pieces, dans le même ordre ("
+                    + displays + " attendu(s), " + objets.size() + " donné(s))");
+        }
+        return new Emeraude(chance, l.reel("emeraude.multiplicateur", 0, 1000), commandes(l, "emeraude.commandes"), objets,
+                son(l, "emeraude.son"), particule(l, "emeraude.particules"));
+    }
+
+    private static Particule particule(Lecteur l, String p) {
+        return new Particule(l.particule(p + ".type"), l.entier(p + ".nombre", 0, 200), l.reel(p + ".etalement", 0, 2),
+                l.reel(p + ".vitesse", 0, 5), l.reel(p + ".devant", 0, 8));
     }
 
     private static Effet effet(Lecteur l, String p) {
@@ -201,20 +257,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         if (!(brut instanceof Map<?, ?> m)) {
             throw new IllegalArgumentException("« " + chemin + " » : une liste de réglages (objet, taille, ...)");
         }
-        String objet = chaine(m.get("objet")), tete = chaine(m.get("tete")), modele = chaine(m.get("modele"));
-        if (objet.isEmpty() == tete.isEmpty()) {
-            throw new IllegalArgumentException("« " + chemin + " » : « objet » ou « tete », un seul des deux");
-        }
-        Material materiau = null;
-        if (!objet.isEmpty()) {
-            materiau = Material.matchMaterial(objet);
-            if (materiau == null) {
-                throw new IllegalArgumentException("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu");
-            }
-        }
-        if (!modele.isEmpty() && NamespacedKey.fromString(modele) == null) {
-            throw new IllegalArgumentException("« " + chemin + ".modele » : « " + modele + " » n'est pas un nom de modèle (en minuscules, comme monpack:piece)");
-        }
+        Objet o = objet(chemin, m);
         String c = chaine(m.get("transformation")).isEmpty() ? "FIXED" : chaine(m.get("transformation")).toUpperCase(Locale.ROOT);
         ItemDisplay.ItemDisplayTransform contexte;
         try {
@@ -234,11 +277,30 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         } else {
             throw new IllegalArgumentException("« " + chemin + ".taille » : un nombre, ou x, y et z");
         }
-        return new Partie(materiau, tete, modele, contexte, tx, ty, tz,
+        return new Partie(o.objet(), o.tete(), o.modele(), contexte, tx, ty, tz,
                 nombre(sous(d, "x"), 0, -4, 4, chemin + ".decalage.x"), nombre(sous(d, "y"), 0, -4, 4, chemin + ".decalage.y"),
                 nombre(sous(d, "z"), 0, -4, 4, chemin + ".decalage.z"),
                 nombre(sous(a, "x"), 0, -360, 360, chemin + ".angle.x"), nombre(sous(a, "y"), 0, -360, 360, chemin + ".angle.y"),
                 nombre(sous(a, "z"), 0, -360, 360, chemin + ".angle.z"));
+    }
+
+    /** L'objet d'un display : « objet » ou « tete », un seul des deux, et un « modele » facultatif. */
+    private static Objet objet(String chemin, Map<?, ?> m) {
+        String objet = chaine(m.get("objet")), tete = chaine(m.get("tete")), modele = chaine(m.get("modele"));
+        if (objet.isEmpty() == tete.isEmpty()) {
+            throw new IllegalArgumentException("« " + chemin + " » : « objet » ou « tete », un seul des deux");
+        }
+        Material materiau = null;
+        if (!objet.isEmpty()) {
+            materiau = Material.matchMaterial(objet);
+            if (materiau == null) {
+                throw new IllegalArgumentException("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu");
+            }
+        }
+        if (!modele.isEmpty() && NamespacedKey.fromString(modele) == null) {
+            throw new IllegalArgumentException("« " + chemin + ".modele » : « " + modele + " » n'est pas un nom de modèle (en minuscules, comme monpack:piece)");
+        }
+        return new Objet(materiau, tete, modele);
     }
 
     private static Object sous(Object m, String cle) {
