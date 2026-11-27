@@ -75,7 +75,7 @@ affichage:
   #                    puis de x (la rotation gauche de la transformation est Rx · Ry · Rz).
   #   Décalage et angle tournent avec la pièce quand elle tourne sur elle-même.
   pieces:
-    - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTIxZjg2NzhhODNlZTJhYTI0Yzc3Y2YxYmUxMWFmOTQ1NDIyZGIwMWIyYThhYTk3MTU0NTIwNzRmM2Q3ODA5ZCJ9fX0=
+    - tete: eyJ0ZXh0dXJlcyI6e319
       transformation: NONE
       taille:
         x: 1
@@ -89,7 +89,7 @@ affichage:
         x: -180
         y: 0
         z: -180
-    - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjljZWU3MmYzYzk5MzVjY2I0NDRiODUyYjYwZWZmMmJmMjNhZTkyZjdjYTg0NGRhYWQ5M2Y2MTQzNDE1NzM1OSJ9fX0=
+    - tete: eyJ0ZXh0dXJlcyI6e319
       transformation: NONE
       taille:
         x: 1
