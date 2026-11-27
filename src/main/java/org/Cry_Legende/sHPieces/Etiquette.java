@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHPieces;
 
-/** Le numéro écrit au-dessus d'une pièce pour un admin en mode « show » : ses paquets, faits une fois. */
+/** Le numéro écrit au-dessus d'une pièce pour un admin en mode édition : ses paquets, faits une fois. */
 final class Etiquette {
 
     final int id;

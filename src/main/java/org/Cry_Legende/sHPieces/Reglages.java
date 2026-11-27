@@ -17,8 +17,8 @@ import java.util.Map;
  * config.yml lu et vérifié une fois. Une valeur absente du fichier du serveur prend celle du fichier du jar ; une
  * valeur fausse arrête la lecture avec le nom de la clé, et l'ancienne configuration reste en place.
  */
-record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Suite suite, Son son,
-                Retour retour, Fin fin, Apercu apercu) {
+record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Palier palier, Suite suite, Son son,
+                Retour retour, Edition edition, Liste liste) {
 
     /** Ce que les joueurs voient d'une pièce, et jusqu'où. */
     record Modele(double distance, double marge, int periode, int reprise, double hauteur, boolean bedrock, int luminositeBloc,
@@ -42,6 +42,15 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
     record Gain(double argent, List<String> commandes) {
     }
 
+    /** Des commandes chaque fois que le total d'un joueur atteint un multiple de « tousLes » ; 0 coupe le palier. */
+    record Palier(int tousLes, List<String> commandes) {
+
+        /** Le total qu'un joueur vient d'atteindre est-il un palier ? */
+        static boolean atteint(int total, int tousLes) {
+            return tousLes > 0 && total > 0 && total % tousLes == 0;
+        }
+    }
+
     record Suite(double delai, int[] demiTons) {
     }
 
@@ -63,10 +72,33 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                  Display.Billboard orientation) {
     }
 
-    record Fin(int minimum, Son son, List<String> commandes) {
+    /**
+     * Le mode édition. « distance » : jusqu'où l'éditeur voit les pièces et où porte son outil ; « ecart » : écart minimal
+     * entre deux pièces ; « chute » : cases au plus sous la case visée où chercher le sol ; « visee » : distance au centre
+     * d'une pièce sous laquelle le regard la vise ; « delaiClic » en ticks ; « annulations » : taille de la pile.
+     */
+    record Edition(double distance, double ecart, int chute, double visee, int delaiClic, int annulations, Outil outil,
+                   Numero numero, Apercu apercu, Barre barre, Son sonPose, Son sonRetrait, Son sonAnnulation, Son sonRefus,
+                   Effet effetPose, Effet effetRetrait) {
     }
 
-    record Apercu(double hauteur, float taille) {
+    record Outil(Material objet, String modele, boolean brille) {
+    }
+
+    record Numero(double hauteur, float taille) {
+    }
+
+    /** La pièce fantôme : un regard toutes les « periode » ticks, un contour lumineux de cette couleur si « lueur ». */
+    record Apercu(int periode, boolean lueur, Color couleur) {
+    }
+
+    record Barre(int periode, int confirmation) {
+    }
+
+    record Effet(Particle type, int nombre, double etalement, double vitesse) {
+    }
+
+    record Liste(int plusProches) {
     }
 
     // ------------------------------------------------------------------ lecture
@@ -79,9 +111,9 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         Lecteur l = new Lecteur(fichier, defauts);
 
         List<Partie> parties = new ArrayList<>();
-        List<?> liste = l.liste("affichage.pieces");
-        for (int i = 0; i < liste.size(); i++) {
-            parties.add(partie(l, "affichage.pieces[" + (i + 1) + "]", liste.get(i)));
+        List<?> elements = l.liste("affichage.pieces");
+        for (int i = 0; i < elements.size(); i++) {
+            parties.add(partie(l, "affichage.pieces[" + (i + 1) + "]", elements.get(i)));
         }
         if (parties.isEmpty()) {
             throw new IllegalArgumentException("« affichage.pieces » : au moins un élément");
@@ -96,6 +128,8 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 l.reel("ramassage.en-dessous", 0, 3), l.reel("ramassage.au-dessus", 0.5, 4), l.reel("ramassage.distance-max", 1, 64));
 
         Gain gain = new Gain(l.reel("recompense.argent", 0, 1e9), commandes(l, "recompense.commandes"));
+
+        Palier palier = new Palier(l.entier("palier.tous-les", 0, 1_000_000), commandes(l, "palier.commandes"));
 
         List<Integer> tons = l.entiers("serie.demi-tons");
         if (tons.isEmpty()) {
@@ -118,11 +152,22 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 l.bool("retour.barre-d-action"), l.entier("retour.reapparition.duree", 0, 200),
                 l.reel("retour.reapparition.taille-depart", 0.001, 1));
 
-        Fin fin = new Fin(l.entier("termine.minimum", 2, 1000), son(l, "termine.son"), commandes(l, "termine.commandes"));
+        Edition edition = new Edition(l.reel("editeur.distance", 8, 128), l.reel("editeur.ecart", 0, 8), l.entier("editeur.chute", 0, 64),
+                l.reel("editeur.visee", 0.1, 3), l.entier("editeur.delai-clic", 0, 40), l.entier("editeur.annulations", 0, 200),
+                new Outil(l.objet("editeur.outil.objet"), l.modele("editeur.outil.modele"), l.bool("editeur.outil.brille")),
+                new Numero(l.reel("editeur.numero.hauteur", 0, 3), l.reel("editeur.numero.taille", 0.1, 4)),
+                new Apercu(l.entier("editeur.apercu.periode", 1, 20), l.bool("editeur.apercu.lueur"), l.couleur("editeur.apercu.couleur")),
+                new Barre(l.entier("editeur.barre.periode", 1, 1200), l.entier("editeur.barre.confirmation", 0, 1200)),
+                son(l, "editeur.sons.pose"), son(l, "editeur.sons.retrait"), son(l, "editeur.sons.annulation"), son(l, "editeur.sons.refus"),
+                effet(l, "editeur.particules.pose"), effet(l, "editeur.particules.retrait"));
 
-        Apercu apercu = new Apercu(l.reel("apercu.hauteur", 0, 3), l.reel("apercu.taille", 0.1, 4));
+        Liste liste = new Liste(l.entier("liste.plus-proches", 0, 50));
 
-        return new Reglages(modele, rotation, l.entier("reapparition", 1, 604800), prise, gain, suite, son, retour, fin, apercu);
+        return new Reglages(modele, rotation, l.entier("reapparition", 1, 604800), prise, gain, palier, suite, son, retour, edition, liste);
+    }
+
+    private static Effet effet(Lecteur l, String p) {
+        return new Effet(l.particule(p + ".type"), l.entier(p + ".nombre", 0, 200), l.reel(p + ".etalement", 0, 2), l.reel(p + ".vitesse", 0, 5));
     }
 
     private static Son son(Lecteur l, String p) {
@@ -304,6 +349,25 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             String s = texte(cle).trim();
             if (!s.isEmpty() && NamespacedKey.fromString(s) == null) {
                 throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un nom de son (en minuscules, comme entity.item.pickup)");
+            }
+            return s;
+        }
+
+        /** Un objet du jeu, par son nom (BLAZE_ROD). Qu'il se tienne en main, seul le serveur le dit : voir SHPieces. */
+        Material objet(String cle) {
+            String s = texte(cle).trim();
+            Material m = Material.matchMaterial(s);
+            if (m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un objet du jeu");
+            }
+            return m;
+        }
+
+        /** Un nom de modèle (monpack:outil), ou vide. */
+        String modele(String cle) {
+            String s = texte(cle).trim();
+            if (!s.isEmpty() && NamespacedKey.fromString(s) == null) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un nom de modèle (en minuscules, comme monpack:outil)");
             }
             return s;
         }

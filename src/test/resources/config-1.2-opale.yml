@@ -1,0 +1,208 @@
+# ======================================================================== #
+#                          SHPieces - Configuration                        #
+# ======================================================================== #
+#
+# Des pièces posées sur les chemins du spawn, que les joueurs ramassent en marchant dessus. Chaque joueur a les siennes :
+# une pièce ramassée disparaît pour lui seul et lui revient après un délai, même s'il se déconnecte entre-temps. Ramasser
+# plusieurs pièces à la suite fait monter le son d'un cran à chaque pièce ; ramasser toutes celles d'un parcours avant
+# que la première soit revenue termine le parcours et note son temps.
+#
+# Les pièces sont des display envoyés par paquets aux seuls joueurs proches : le serveur ne garde aucune entité. La
+# rotation et le flottement sont un petit message par pas, que le jeu du joueur anime lui-même entre deux.
+#
+# Fichiers : config.yml (ce fichier), messages.yml (tous les textes), parcours.yml (les parcours et leurs pièces, écrit par
+# les commandes). Tout se change sans toucher au code, puis /shpieces reload. Un fichier illisible ne change rien : le
+# message nomme le fichier en cause.
+#
+# Commandes (/shpieces, réservées aux admins ; en console quand c'est possible) :
+#   /shpieces trail create <id> <nom>   Crée un parcours dans le monde où l'on se tient.
+#   /shpieces trail delete <id>         Supprime un parcours et ses pièces.
+#   /shpieces trail list                Liste les parcours.
+#   /shpieces add <parcours>            Ajoute une pièce là où l'on se tient, au centre du bloc.
+#   /shpieces remove                    Retire la pièce la plus proche (à moins de 2 blocs).
+#   /shpieces show                      Bascule : voir toutes les pièces avec leur numéro, sans les ramasser.
+#   /shpieces tp <parcours> [numéro]    Se téléporte à une pièce.
+#   /shpieces reset <joueur>            Remet toutes les pièces d'un joueur et sa série.
+#   /shpieces info                      Parcours, pièces, joueurs suivis, temps pris par le plugin.
+#   /shpieces reload                    Relit config.yml, messages.yml et parcours.yml.
+#
+# Permissions :
+#   shpieces.ramasser                   Ramasser les pièces (tous les joueurs).
+#   shpieces.admin                      Toutes les sous-commandes de /shpieces.
+#   shpieces.admin.<sous-commande>      trail, add, remove, show, tp, reset, info, reload.
+#
+# Placeholders (PlaceholderAPI) :
+#   %shpieces_total%                    Pièces ramassées depuis le début.
+#   %shpieces_serie%                    Pièces de la série en cours, 0 si elle est finie.
+#   %shpieces_record_<parcours>%        Meilleur temps sur un parcours, « - » s'il n'en a pas.
+#   %shpieces_parcours_<parcours>%      Pièces ramassées en ce moment sur un parcours, sur son total (3/12).
+#
+# Ramasser verse l'argent par Vault (SHCoins sur Opale) ; sans Vault, seules les commandes de recompense.commandes agissent.
+#
+# Unités : les distances sont en blocs, les durées en ticks (20 ticks = 1 seconde) sauf mention des secondes, les angles
+# en degrés. Couleurs : "#RRGGBB", ou "#AARRGGBB" pour régler aussi l'opacité (AA de 00 invisible à FF plein).
+# Sons : nom du jeu (entity.experience_orb.pickup) ; vide = pas de son.
+
+affichage:
+  # Distance à laquelle un joueur voit une pièce
+  distance: 32
+  # Blocs de plus avant qu'une pièce lui soit retirée : elle ne clignote pas à la limite
+  marge: 4
+  # Ticks entre deux contrôles d'un joueur qui ne bouge pas (chunk qui arrive, permission qui change). Un joueur qui bouge
+  # d'un bloc est contrôlé tout de suite.
+  periode: 40
+  # Ticks sans rien envoyer à un joueur qui vient d'arriver, de mourir ou de changer de monde, le temps que son jeu finisse de
+  # charger. Dès que son jeu le dit, les pièces partent ; ce qui est parti trop tôt est renvoyé.
+  reprise: 20
+  # Hauteur du centre de la pièce au-dessus de sa position enregistrée, celle des pieds d'un joueur qui la ramasse
+  hauteur: 1.0
+  # Les joueurs Bedrock voient et ramassent les pièces
+  bedrock: true
+  # Lumière des displays, de 0 à 15 : 15 et 15 les montrent en pleine lumière, de jour comme de nuit
+  luminosite:
+    bloc: 15
+    ciel: 15
+  # Les displays de chaque pièce, un à deux au plus. Chaque élément prend :
+  #   objet            Objet du jeu (GOLD_NUGGET). Ou bien tete : la texture d'une tête, soit sa valeur base64, soit
+  #                    l'adresse de l'image (http://textures.minecraft.net/texture/...). Un seul des deux.
+  #   modele           Facultatif, avec objet : le modèle de l'objet (monpack:piece).
+  #   transformation   Comment le jeu pose l'objet : FIXED, GROUND, HEAD, GUI, NONE, THIRDPERSON_RIGHTHAND...
+  #   taille           Échelle du display : un nombre, ou x, y, z pour une échelle par axe (une plaque aplatie sur z). Elle
+  #                    s'applique au modèle avant la rotation de angle. Un axe absent vaut 1.
+  #   decalage         Translation du display par rapport au centre de la pièce, en blocs : x, y, z. Elle n'est ni mise à
+  #                    l'échelle ni tournée par angle.
+  #   angle            Rotation propre du display, en degrés : x, y, z. Un point du modèle tourne d'abord de z, puis de y,
+  #                    puis de x (la rotation gauche de la transformation est Rx · Ry · Rz).
+  #   Décalage et angle tournent avec la pièce quand elle tourne sur elle-même.
+  pieces:
+    - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTIxZjg2NzhhODNlZTJhYTI0Yzc3Y2YxYmUxMWFmOTQ1NDIyZGIwMWIyYThhYTk3MTU0NTIwNzRmM2Q3ODA5ZCJ9fX0=
+      transformation: NONE
+      taille:
+        x: 1
+        y: 1
+        z: 0.1875
+      decalage:
+        x: 0
+        y: 0.25
+        z: 0
+      angle:
+        x: -180
+        y: 0
+        z: -180
+    - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjljZWU3MmYzYzk5MzVjY2I0NDRiODUyYjYwZWZmMmJmMjNhZTkyZjdjYTg0NGRhYWQ5M2Y2MTQzNDE1NzM1OSJ9fX0=
+      transformation: NONE
+      taille:
+        x: 1
+        y: 1
+        z: 0.1375
+      decalage:
+        x: 0.176777
+        y: 0.176777
+        z: 0
+      angle:
+        x: -180
+        y: 0
+        z: -134.999999
+
+rotation:
+  # Durée d'un tour de la pièce sur elle-même ; 0 : elle ne tourne pas. Le tour est découpé en pas égaux (quatre au moins,
+  # une puissance de deux), la durée réelle est donc arrondie à un multiple du pas. Toutes les pièces tournent en phase.
+  duree-tour: 60
+  # Amplitude du flottement vertical, un aller-retour par tour ; 0 : la pièce reste à sa hauteur
+  flottement: 0.08
+
+# Secondes avant qu'une pièce ramassée revienne pour le joueur qui l'a prise
+reapparition: 300
+
+ramassage:
+  # Ticks entre deux contrôles d'un joueur
+  periode: 2
+  # Distance horizontale, au centre de la pièce, à partir de laquelle un joueur la ramasse
+  rayon: 0.9
+  # Hauteur de la pièce comparée à ses pieds : jusqu'à tant de blocs plus bas et tant de blocs plus haut
+  en-dessous: 0.6
+  au-dessus: 2.0
+  # Écart maximal entre deux contrôles dont le trajet compte : au-delà, c'est une téléportation et rien n'est ramassé en chemin
+  distance-max: 16
+
+recompense:
+  # Argent versé par pièce, par Vault
+  argent: 50
+  # Commandes lancées par la console à chaque pièce, sans « / ». %player% : le joueur, %parcours% : l'identifiant du parcours.
+  # Chaque commande est une ligne commençant par un tiret. Aucune par défaut.
+  commandes:
+
+serie:
+  # Secondes entre deux pièces pour que la série continue ; au-delà, elle repart
+  delai: 3
+  # Demi-tons ajoutés au son pour chaque pièce de la série, dans l'ordre. Le dernier tient jusqu'à la fin de la série.
+  # La hauteur du son est multipliée par 2^(demi-tons/12) et reste entre 0,5 et 2.
+  demi-tons:
+    - 0
+    - 2
+    - 4
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+
+# Son d'une pièce ramassée, joué au joueur seul
+son:
+  nom: entity.experience_orb.pickup
+  volume: 0.7
+  # Hauteur de la première pièce d'une série
+  hauteur: 1.0
+
+retour:
+  # Gerbe de particules au ramassage, vue du joueur seul
+  particules:
+    type: WAX_ON
+    nombre: 8
+    etalement: 0.25
+    vitesse: 0.05
+    # Distance devant le joueur, dans le sens où il va, où elle part ; 0 : à la place de la pièce. Devant lui, il la voit
+    # au lieu de la laisser derrière.
+    devant: 0.8
+  # Le texte qui monte au ramassage (messages.yml, flottant), vu du joueur seul
+  texte:
+    # Ticks avant qu'il disparaisse (6 à 59)
+    duree: 16
+    # Blocs gagnés pendant ce temps
+    montee: 0.7
+    # Distance devant le joueur où il naît, dans le sens où il va (son déplacement entre deux contrôles, son regard à plat
+    # s'il est immobile) ; 0 : à la place de la pièce. Il ne suit pas le joueur ensuite. Un bloc plein sur le chemin le
+    # rapproche jusqu'à l'air libre.
+    devant: 3.4
+    # Hauteur de départ : au-dessus des pieds du joueur quand devant dépasse 0, au-dessus du centre de la pièce sinon
+    hauteur: 1.55
+    taille: 1.5
+    fond: "#00000000"
+    ombre: true
+    # debout : il reste droit en se tournant vers le joueur ; face : il se penche avec la caméra
+    orientation: debout
+  # Écrire le gain dans la barre d'action (messages.yml, barre)
+  barre-d-action: false
+  # Quand une pièce revient à un joueur qui est à portée, elle grossit depuis presque rien
+  reapparition:
+    # Ticks de croissance ; 0 : elle apparaît à sa taille
+    duree: 8
+    # Taille de départ, en part de la taille pleine
+    taille-depart: 0.05
+
+# Parcours terminé : toutes ses pièces ramassées avant que la première revienne
+termine:
+  # Nombre de pièces d'un parcours en dessous duquel il ne peut pas être terminé
+  minimum: 2
+  son:
+    nom: entity.player.levelup
+    volume: 0.8
+    hauteur: 1.0
+  # Commandes lancées par la console à la fin d'un parcours, comme recompense.commandes. Aucune par défaut.
+  commandes:
+
+# Mode /shpieces show : le numéro de chaque pièce écrit au-dessus d'elle
+apercu:
+  # Hauteur au-dessus du centre de la pièce
+  hauteur: 0.6
+  taille: 1.5

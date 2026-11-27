@@ -1,26 +1,31 @@
 package org.Cry_Legende.sHPieces;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
-/** /shpieces : l'administration des parcours et des pièces. */
+/** /shpieces : l'éditeur et l'administration des pièces. */
 final class Commandes implements TabExecutor {
 
-    private static final List<String> SOUS_COMMANDES = List.of("trail", "add", "remove", "show", "tp", "reset", "info", "reload");
-    private static final List<String> TRAIL = List.of("create", "delete", "list");
-    /** Distance maximale, en blocs, entre un admin et la pièce qu'il retire. */
-    private static final double PORTEE_RETRAIT = 2.0;
+    private static final List<String> SOUS_COMMANDES = List.of("editor", "undo", "tp", "remove", "list", "reset", "info", "reload");
+    /** Les noms français, acceptés comme les noms de la maison. */
+    private static final Map<String, String> ALIAS = Map.of("editeur", "editor", "annuler", "undo");
 
     private final SHPieces plugin;
 
@@ -31,7 +36,8 @@ final class Commandes implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         Textes textes = plugin.textes();
-        String sous = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        String brut = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        String sous = ALIAS.getOrDefault(brut, brut);
         if (!SOUS_COMMANDES.contains(sous) || !sender.hasPermission("shpieces.admin." + sous)) {
             List<String> permises = permises(sender);
             if (permises.isEmpty()) {
@@ -46,7 +52,7 @@ final class Commandes implements TabExecutor {
             plugin.info(sender);
             return true;
         }
-        // les parcours se lisent et se changent sur le fil principal : une commande envoyée d'ailleurs y est déposée
+        // les pièces se lisent et se changent sur le fil principal : une commande envoyée d'ailleurs y est déposée
         Runnable action = () -> {
             try {
                 executer(sender, sous, args);
@@ -64,11 +70,21 @@ final class Commandes implements TabExecutor {
 
     private void executer(CommandSender sender, String sous, String[] args) {
         switch (sous) {
-            case "trail" -> trail(sender, args);
-            case "add" -> ajouter(sender, args);
-            case "remove" -> retirer(sender);
-            case "show" -> apercu(sender);
+            case "editor" -> {
+                Player p = joueur(sender);
+                if (p != null) {
+                    plugin.atelier().basculer(p);
+                }
+            }
+            case "undo" -> plugin.atelier().annuler(sender);
             case "tp" -> aller(sender, args);
+            case "remove" -> {
+                Integer numero = numero(sender, args, "usage-remove");
+                if (numero != null) {
+                    plugin.atelier().retirerNumero(sender, numero);
+                }
+            }
+            case "list" -> lister(sender);
             case "reset" -> remettre(sender, args);
             case "info" -> plugin.info(sender);
             default -> plugin.recharger(sender);
@@ -83,185 +99,93 @@ final class Commandes implements TabExecutor {
         return null;
     }
 
-    // ------------------------------------------------------------------ parcours
-
-    private void trail(CommandSender sender, String[] args) {
-        Textes textes = plugin.textes();
-        Moteur moteur = plugin.moteur();
-        Registre registre = moteur.registre();
-        String action = args.length < 2 ? "" : args[1].toLowerCase(Locale.ROOT);
-        switch (action) {
-            case "create" -> {
-                if (args.length < 4) {
-                    textes.envoyer(sender, "usage-trail-create");
-                    return;
-                }
-                String id = args[2].toLowerCase(Locale.ROOT);
-                if (!Registre.IDENTIFIANT.matcher(id).matches()) {
-                    textes.envoyer(sender, "parcours-identifiant", "id", args[2]);
-                    return;
-                }
-                if (registre.parcours.containsKey(id)) {
-                    textes.envoyer(sender, "parcours-existe", "id", id);
-                    return;
-                }
-                Player p = joueur(sender);
-                if (p == null) {
-                    return;
-                }
-                String nom = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
-                String monde = p.getWorld().getName();
-                moteur.creerParcours(id, nom, monde);
-                plugin.enregistrer(sender);
-                textes.envoyer(sender, "parcours-cree", "id", id, "nom", nom, "monde", monde);
+    /** Le numéro donné après la sous-commande (« 12 » ou « #12 ») ; null, et la ligne d'usage, s'il manque ou n'en est pas un. */
+    private Integer numero(CommandSender sender, String[] args, String usage) {
+        if (args.length >= 2) {
+            try {
+                return Integer.parseInt(args[1].replace("#", ""));
+            } catch (NumberFormatException e) {
+                // ligne d'usage plus bas
             }
-            case "delete" -> {
-                if (args.length < 3) {
-                    textes.envoyer(sender, "usage-trail-delete");
-                    return;
-                }
-                Parcours p = registre.parcours.get(args[2].toLowerCase(Locale.ROOT));
-                if (p == null) {
-                    textes.envoyer(sender, "parcours-inconnu", "id", args[2]);
-                    return;
-                }
-                int pieces = p.pieces.size();
-                moteur.supprimerParcours(p);
-                plugin.enregistrer(sender);
-                textes.envoyer(sender, "parcours-supprime", "id", p.id, "nom", p.nom, "pieces", Integer.toString(pieces));
-            }
-            case "list" -> {
-                textes.envoyer(sender, "parcours-liste-entete", "n", Integer.toString(registre.parcours.size()));
-                for (Parcours p : registre.parcours.values()) {
-                    textes.envoyer(sender, "parcours-liste-ligne", "id", p.id, "nom", p.nom, "monde", p.monde,
-                            "pieces", Integer.toString(p.pieces.size()));
-                }
-            }
-            default -> textes.envoyer(sender, "usage-trail");
         }
+        plugin.textes().envoyer(sender, usage);
+        return null;
     }
 
-    // ------------------------------------------------------------------ pièces
-
-    private void ajouter(CommandSender sender, String[] args) {
-        Textes textes = plugin.textes();
-        if (args.length < 2) {
-            textes.envoyer(sender, "usage-add");
-            return;
-        }
-        Moteur moteur = plugin.moteur();
-        Parcours parcours = moteur.registre().parcours.get(args[1].toLowerCase(Locale.ROOT));
-        if (parcours == null) {
-            textes.envoyer(sender, "parcours-inconnu", "id", args[1]);
-            return;
-        }
-        Player p = joueur(sender);
-        if (p == null) {
-            return;
-        }
-        if (!p.getWorld().getName().equals(parcours.monde)) {
-            textes.envoyer(sender, "piece-monde", "id", parcours.id, "monde", parcours.monde);
-            return;
-        }
-        Location l = SHPieces.centre(p.getLocation());
-        for (Piece existante : parcours.pieces) {
-            if (Math.abs(existante.x - l.getX()) < 0.5 && Math.abs(existante.z - l.getZ()) < 0.5 && Math.abs(existante.y - l.getY()) < 1.0) {
-                textes.envoyer(sender, "piece-existe", "numero", Integer.toString(existante.id), "id", parcours.id);
-                return;
-            }
-        }
-        Piece piece = moteur.ajouterPiece(parcours, l.getX(), l.getY(), l.getZ());
-        plugin.enregistrer(sender);
-        textes.envoyer(sender, "piece-ajoutee", "numero", Integer.toString(piece.id), "id", parcours.id,
-                "total", Integer.toString(parcours.pieces.size()));
-    }
-
-    private void retirer(CommandSender sender) {
-        Player p = joueur(sender);
-        if (p == null) {
-            return;
-        }
-        Textes textes = plugin.textes();
-        Moteur moteur = plugin.moteur();
-        Location l = p.getLocation();
-        double hauteur = plugin.reglages().modele().hauteur();
-        Piece proche = null;
-        double meilleure = PORTEE_RETRAIT * PORTEE_RETRAIT;
-        for (Parcours parcours : moteur.registre().parcours.values()) {
-            if (!parcours.monde.equals(p.getWorld().getName())) {
-                continue;
-            }
-            for (Piece piece : parcours.pieces) {
-                // la distance à l'endroit enregistré ou à la pièce telle qu'on la voit, la plus courte
-                double dx = piece.x - l.getX(), dz = piece.z - l.getZ();
-                double dy = piece.y - l.getY(), dc = piece.y + hauteur - l.getY();
-                double d = dx * dx + dz * dz + Math.min(dy * dy, dc * dc);
-                if (d < meilleure) {
-                    meilleure = d;
-                    proche = piece;
-                }
-            }
-        }
-        if (proche == null) {
-            textes.envoyer(sender, "piece-aucune", "distance", Textes.montant(PORTEE_RETRAIT));
-            return;
-        }
-        Parcours parcours = proche.parcours;
-        moteur.retirerPiece(proche);
-        plugin.enregistrer(sender);
-        textes.envoyer(sender, "piece-retiree", "numero", Integer.toString(proche.id), "id", parcours.id,
-                "total", Integer.toString(parcours.pieces.size()));
-    }
-
-    private void apercu(CommandSender sender) {
-        Player p = joueur(sender);
-        if (p != null) {
-            plugin.textes().envoyer(sender, plugin.moteur().basculerApercu(p) ? "apercu-actif" : "apercu-coupe");
-        }
-    }
+    // ------------------------------------------------------------------ tp, list
 
     private void aller(CommandSender sender, String[] args) {
+        Integer numero = numero(sender, args, "usage-tp-piece");
+        if (numero == null) {
+            return;
+        }
         Textes textes = plugin.textes();
-        if (args.length < 2) {
-            textes.envoyer(sender, "usage-tp");
-            return;
-        }
-        Parcours parcours = plugin.moteur().registre().parcours.get(args[1].toLowerCase(Locale.ROOT));
-        if (parcours == null) {
-            textes.envoyer(sender, "parcours-inconnu", "id", args[1]);
-            return;
-        }
-        Piece piece = null;
-        if (args.length >= 3) {
-            try {
-                piece = parcours.piece(Integer.parseInt(args[2].replace("#", "")));
-            } catch (NumberFormatException e) {
-                textes.envoyer(sender, "usage-tp");
-                return;
-            }
-            if (piece == null) {
-                textes.envoyer(sender, "piece-inconnue", "id", parcours.id, "numero", args[2].replace("#", ""));
-                return;
-            }
-        } else if (!parcours.pieces.isEmpty()) {
-            piece = parcours.pieces.get(0);
-        } else {
-            textes.envoyer(sender, "parcours-vide", "id", parcours.id);
+        Piece piece = plugin.moteur().registre().piece(numero);
+        if (piece == null) {
+            textes.envoyer(sender, "numero-inconnu", "numero", Integer.toString(numero));
             return;
         }
         Player p = joueur(sender);
         if (p == null) {
             return;
         }
-        org.bukkit.World monde = Bukkit.getWorld(parcours.monde);
+        World monde = Bukkit.getWorld(piece.nomMonde);
         if (monde == null) {
-            textes.envoyer(sender, "piece-monde", "id", parcours.id, "monde", parcours.monde);
+            textes.envoyer(sender, "tp-monde", "numero", Integer.toString(numero), "monde", piece.nomMonde);
             return;
         }
         Location l = p.getLocation();
         p.teleportAsync(new Location(monde, piece.x, piece.y, piece.z, l.getYaw(), l.getPitch()));
-        textes.envoyer(sender, "tp-ok", "numero", Integer.toString(piece.id), "id", parcours.id);
+        textes.envoyer(sender, "tp-piece", "numero", Integer.toString(numero));
     }
+
+    /** Le nombre de pièces, par monde ; pour un joueur, les plus proches de lui, un clic pour y aller. */
+    private void lister(CommandSender sender) {
+        Textes t = plugin.textes();
+        Registre registre = plugin.moteur().registre();
+        t.envoyer(sender, "liste-entete", "pieces", Integer.toString(registre.nombre()));
+        Map<String, Integer> parMonde = new TreeMap<>();
+        for (Piece piece : registre.pieces.values()) {
+            parMonde.merge(piece.nomMonde, 1, Integer::sum);
+        }
+        for (Map.Entry<String, Integer> e : parMonde.entrySet()) {
+            t.envoyer(sender, "liste-monde-ligne", "monde", e.getKey(), "pieces", Integer.toString(e.getValue()));
+        }
+        int combien = plugin.reglages().liste().plusProches();
+        if (!(sender instanceof Player p) || combien <= 0) {
+            return;
+        }
+        Location l = p.getLocation();
+        String monde = p.getWorld().getName();
+        List<Piece> proches = new ArrayList<>();
+        for (Piece piece : registre.pieces.values()) {
+            if (piece.nomMonde.equals(monde)) {
+                proches.add(piece);
+            }
+        }
+        if (proches.isEmpty()) {
+            return;
+        }
+        proches.sort(Comparator.comparingDouble(piece -> piece.distance2(l.getX(), l.getY(), l.getZ())));
+        t.envoyer(sender, "liste-proches");
+        for (Piece piece : proches.subList(0, Math.min(combien, proches.size()))) {
+            String numero = Integer.toString(piece.id);
+            String ligne = t.texte("chat.liste-ligne", "numero", numero,
+                    "distance", Long.toString(Math.round(Math.sqrt(piece.distance2(l.getX(), l.getY(), l.getZ())))),
+                    "x", Textes.coordonnee(piece.x), "y", Textes.coordonnee(piece.y), "z", Textes.coordonnee(piece.z));
+            if (ligne.isEmpty()) {
+                continue;
+            }
+            Component c = Textes.composant(ligne).clickEvent(ClickEvent.runCommand("/shpieces tp " + numero));
+            String survol = t.texte("liste.survol", "numero", numero);
+            if (!survol.isEmpty()) {
+                c = c.hoverEvent(HoverEvent.showText(Textes.composant(survol)));
+            }
+            p.sendMessage(c);
+        }
+    }
+
+    // ------------------------------------------------------------------ reset
 
     private void remettre(CommandSender sender, String[] args) {
         Textes textes = plugin.textes();
@@ -269,12 +193,12 @@ final class Commandes implements TabExecutor {
             textes.envoyer(sender, "usage-reset");
             return;
         }
-        Player en_ligne = Bukkit.getPlayerExact(args[1]);
+        Player enLigne = Bukkit.getPlayerExact(args[1]);
         UUID uuid;
         String nom;
-        if (en_ligne != null) {
-            uuid = en_ligne.getUniqueId();
-            nom = en_ligne.getName();
+        if (enLigne != null) {
+            uuid = enLigne.getUniqueId();
+            nom = enLigne.getName();
         } else {
             OfflinePlayer connu = Bukkit.getOfflinePlayerIfCached(args[1]);
             if (connu == null) {
@@ -317,28 +241,23 @@ final class Commandes implements TabExecutor {
             filtrer(out, permises(sender), args[0]);
             return out;
         }
-        String sous = args[0].toLowerCase(Locale.ROOT);
-        if (!SOUS_COMMANDES.contains(sous) || !sender.hasPermission("shpieces.admin." + sous)) {
+        String brut = args[0].toLowerCase(Locale.ROOT);
+        String sous = ALIAS.getOrDefault(brut, brut);
+        if (!SOUS_COMMANDES.contains(sous) || !sender.hasPermission("shpieces.admin." + sous) || args.length != 2) {
             return out;
         }
-        if (sous.equals("trail")) {
-            if (args.length == 2) {
-                filtrer(out, TRAIL, args[1]);
-            } else if (args.length == 3 && args[1].equalsIgnoreCase("delete") && moteur != null) {
-                filtrer(out, new ArrayList<>(moteur.registre().parcours.keySet()), args[2]);
-            }
-        } else if ((sous.equals("add") || sous.equals("tp")) && args.length == 2 && moteur != null) {
-            filtrer(out, new ArrayList<>(moteur.registre().parcours.keySet()), args[1]);
-        } else if (sous.equals("tp") && args.length == 3 && moteur != null) {
-            Parcours p = moteur.registre().parcours.get(args[1].toLowerCase(Locale.ROOT));
-            if (p != null) {
-                List<String> numeros = new ArrayList<>();
-                for (Piece piece : p.pieces) {
-                    numeros.add(Integer.toString(piece.id));
+        if ((sous.equals("tp") || sous.equals("remove")) && moteur != null) {
+            List<String> numeros = new ArrayList<>();
+            try {
+                // peut être lu hors du fil principal : une copie des numéros, et rien si elle change sous nos yeux
+                for (Integer id : new ArrayList<>(moteur.registre().pieces.keySet())) {
+                    numeros.add(Integer.toString(id));
                 }
-                filtrer(out, numeros, args[2]);
+            } catch (java.util.ConcurrentModificationException e) {
+                return out;
             }
-        } else if (sous.equals("reset") && args.length == 2) {
+            filtrer(out, numeros, args[1]);
+        } else if (sous.equals("reset")) {
             List<String> noms = new ArrayList<>();
             for (Player p : Bukkit.getOnlinePlayers()) {
                 noms.add(p.getName());

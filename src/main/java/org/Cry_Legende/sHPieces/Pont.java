@@ -216,11 +216,19 @@ final class Pont {
 
     /** Paquet qui tourne une entité vers « yaw » en la déplaçant de « dy » 4096e de blocs vers le haut. */
     Object rotationHauteur(int id, int dy, byte yaw) {
+        return deplacement(id, 0, dy, 0, yaw);
+    }
+
+    /**
+     * Paquet qui déplace une entité de (dx, dy, dz) 4096e de blocs, chacun de -32768 à 32767 (un peu moins de 8 blocs), et
+     * la tourne vers « yaw ». À n'appeler que si {@link #montePuisTourne()}.
+     */
+    Object deplacement(int id, int dx, int dy, int dz, byte yaw) {
         try {
             if (newEcart != null) {
-                return newPosRot.invoke(id, newEcart.invoke((short) 0, (short) dy, (short) 0), yaw, (byte) 0, false);
+                return newPosRot.invoke(id, newEcart.invoke((short) dx, (short) dy, (short) dz), yaw, (byte) 0, false);
             }
-            return newPosRot.invoke(id, (short) 0, (short) dy, (short) 0, yaw, (byte) 0, false);
+            return newPosRot.invoke(id, (short) dx, (short) dy, (short) dz, yaw, (byte) 0, false);
         } catch (Throwable e) {
             throw echec(e);
         }

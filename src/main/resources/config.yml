@@ -2,46 +2,47 @@
 #                          SHPieces - Configuration                        #
 # ======================================================================== #
 #
-# Des pièces posées sur les chemins du spawn, que les joueurs ramassent en marchant dessus. Chaque joueur a les siennes :
-# une pièce ramassée disparaît pour lui seul et lui revient après un délai, même s'il se déconnecte entre-temps. Ramasser
-# plusieurs pièces à la suite fait monter le son d'un cran à chaque pièce ; ramasser toutes celles d'un parcours avant
-# que la première soit revenue termine le parcours et note son temps.
+# Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus. Chaque joueur a les siennes : une pièce
+# ramassée disparaît pour lui seul et lui revient après un délai, même s'il se déconnecte entre-temps. Ramasser plusieurs
+# pièces à la suite fait monter le son d'un cran à chaque pièce, et le gain qui s'affiche dit le rang dans la série.
 #
 # Les pièces sont des display envoyés par paquets aux seuls joueurs proches : le serveur ne garde aucune entité. La
 # rotation et le flottement sont un petit message par pas, que le jeu du joueur anime lui-même entre deux.
 #
-# Fichiers : config.yml (ce fichier), messages.yml (tous les textes), parcours.yml (les parcours et leurs pièces, écrit par
-# les commandes). Tout se change sans toucher au code, puis /shpieces reload. Un fichier illisible ne change rien : le
-# message nomme le fichier en cause.
+# Les pièces se posent en jeu avec l'éditeur : /shpieces editor donne l'outil et montre toutes les pièces avec leur
+# numéro. Clic droit sur un bloc : une pièce est posée là où s'y tiendrait un joueur, au centre du bloc ; une pièce
+# fantôme montre la place tant qu'on tient l'outil. Clic gauche : la pièce visée est retirée, le bloc n'est jamais cassé.
+# /shpieces undo défait le dernier geste. Chaque geste est écrit tout de suite dans pieces.yml et se voit en direct.
 #
-# Commandes (/shpieces, réservées aux admins ; en console quand c'est possible) :
-#   /shpieces trail create <id> <nom>   Crée un parcours dans le monde où l'on se tient.
-#   /shpieces trail delete <id>         Supprime un parcours et ses pièces.
-#   /shpieces trail list                Liste les parcours.
-#   /shpieces add <parcours>            Ajoute une pièce là où l'on se tient, au centre du bloc.
-#   /shpieces remove                    Retire la pièce la plus proche (à moins de 2 blocs).
-#   /shpieces show                      Bascule : voir toutes les pièces avec leur numéro, sans les ramasser.
-#   /shpieces tp <parcours> [numéro]    Se téléporte à une pièce.
-#   /shpieces reset <joueur>            Remet toutes les pièces d'un joueur et sa série.
-#   /shpieces info                      Parcours, pièces, joueurs suivis, temps pris par le plugin.
-#   /shpieces reload                    Relit config.yml, messages.yml et parcours.yml.
+# Fichiers : config.yml (ce fichier), messages.yml (tous les textes), pieces.yml (les pièces, écrit par l'éditeur). Tout
+# se change sans toucher au code, puis /shpieces reload. Un fichier illisible ne change rien : le message nomme le fichier.
+#
+# Commandes (/shpieces, réservées aux admins ; en console quand elles n'ont pas besoin d'une position) :
+#   /shpieces editor                    Active ou coupe le mode édition : l'outil, toutes les pièces et leur numéro.
+#   /shpieces undo                      Défait sa dernière pose ou son dernier retrait.
+#   /shpieces tp <numéro>               Se téléporte à une pièce.
+#   /shpieces remove <numéro>           Retire une pièce par son numéro.
+#   /shpieces list                      Le nombre de pièces, et les plus proches avec leur numéro.
+#   /shpieces reset <joueur>            Remet toutes les pièces d'un joueur et sa série. Son total ne change pas.
+#   /shpieces info                      Pièces, joueurs suivis, éditeurs, temps pris par le plugin.
+#   /shpieces reload                    Relit config.yml, messages.yml et pieces.yml.
+#   « editeur » et « annuler » marchent aussi pour editor et undo.
 #
 # Permissions :
 #   shpieces.ramasser                   Ramasser les pièces (tous les joueurs).
 #   shpieces.admin                      Toutes les sous-commandes de /shpieces.
-#   shpieces.admin.<sous-commande>      trail, add, remove, show, tp, reset, info, reload.
+#   shpieces.admin.<sous-commande>      editor, undo, tp, remove, list, reset, info, reload.
 #
 # Placeholders (PlaceholderAPI) :
 #   %shpieces_total%                    Pièces ramassées depuis le début.
 #   %shpieces_serie%                    Pièces de la série en cours, 0 si elle est finie.
-#   %shpieces_record_<parcours>%        Meilleur temps sur un parcours, « - » s'il n'en a pas.
-#   %shpieces_parcours_<parcours>%      Pièces ramassées en ce moment sur un parcours, sur son total (3/12).
 #
-# Ramasser verse l'argent par Vault (SHCoins sur Opale) ; sans Vault, seules les commandes de recompense.commandes agissent.
+# Ramasser verse l'argent par Vault (SHCoins sur Opale) ; sans Vault, seules les commandes agissent.
 #
 # Unités : les distances sont en blocs, les durées en ticks (20 ticks = 1 seconde) sauf mention des secondes, les angles
 # en degrés. Couleurs : "#RRGGBB", ou "#AARRGGBB" pour régler aussi l'opacité (AA de 00 invisible à FF plein).
-# Sons : nom du jeu (entity.experience_orb.pickup) ; vide = pas de son.
+# Sons : nom du jeu (entity.experience_orb.pickup) ; vide = pas de son. Particules : nom du jeu (WAX_ON), sans réglage en
+# plus (pas de couleur ni de bloc).
 
 affichage:
   # Distance à laquelle un joueur voit une pièce
@@ -111,9 +112,17 @@ ramassage:
 recompense:
   # Argent versé par pièce, par Vault
   argent: 50
-  # Commandes lancées par la console à chaque pièce, sans « / ». %player% : le joueur, %parcours% : l'identifiant du parcours.
-  # Chaque commande est une ligne commençant par un tiret. Aucune par défaut.
+  # Commandes lancées par la console à chaque pièce, sans « / ». %player% : le joueur. Chaque commande est une ligne
+  # commençant par un tiret. Aucune par défaut.
   commandes:
+
+# Récompense de palier : chaque fois que le total d'un joueur (%shpieces_total%) atteint un multiple de tous-les, les
+# commandes partent de la console, sans « / ». %player% : le joueur. 0 coupe le palier.
+palier:
+  tous-les: 5
+  commandes:
+    - shnetworklevel exp give %player% 1
+    - sm %player% &b+1 exp de network%shnetworklevel_bonus_texte% &7(/network)
 
 serie:
   # Secondes entre deux pièces pour que la série continue ; au-delà, elle repart
@@ -166,26 +175,84 @@ retour:
     orientation: debout
   # Écrire le gain dans la barre d'action (messages.yml, barre)
   barre-d-action: false
-  # Quand une pièce revient à un joueur qui est à portée, elle grossit depuis presque rien
+  # Quand une pièce revient à un joueur qui est à portée, ou qu'elle vient d'être posée, elle grossit depuis presque rien
   reapparition:
     # Ticks de croissance ; 0 : elle apparaît à sa taille
     duree: 8
     # Taille de départ, en part de la taille pleine
     taille-depart: 0.05
 
-# Parcours terminé : toutes ses pièces ramassées avant que la première revienne
-termine:
-  # Nombre de pièces d'un parcours en dessous duquel il ne peut pas être terminé
-  minimum: 2
-  son:
-    nom: entity.player.levelup
-    volume: 0.8
-    hauteur: 1.0
-  # Commandes lancées par la console à la fin d'un parcours, comme recompense.commandes. Aucune par défaut.
-  commandes:
+# Le mode édition (/shpieces editor). L'éditeur voit toutes les pièces, même celles qu'il a ramassées, avec leur numéro, et
+# n'en ramasse aucune. Le mode s'arrête par la commande, à la déconnexion, au changement de monde et à la mort.
+editeur:
+  # Distance à laquelle l'éditeur voit les pièces et leur numéro, et jusqu'où porte son outil
+  distance: 64
+  # Une pièce ne se pose pas à moins de tant de blocs d'une autre (aux pieds) ; 0 : aucun écart demandé
+  ecart: 1.0
+  # Cases au plus sous la case visée où chercher le sol : plus bas, la pose est refusée
+  chute: 8
+  # Distance au centre d'une pièce en dessous de laquelle le regard la vise, pour le clic gauche
+  visee: 0.6
+  # Ticks au moins entre deux gestes : un bouton tenu ne compte que pour un geste
+  delai-clic: 8
+  # Gestes que /shpieces undo peut défaire, du plus récent au plus ancien ; 0 : aucun
+  annulations: 20
+  # L'outil : un objet du jeu, son modèle (facultatif, monpack:outil), et s'il brille. Son nom et ses lignes sont dans
+  # messages.yml (editeur.outil). Il ne se jette pas, ne se range dans aucun conteneur et disparaît avec le mode édition.
+  outil:
+    objet: BLAZE_ROD
+    modele: ""
+    brille: true
+  # Le numéro écrit au-dessus de chaque pièce (messages.yml, editeur.numero), lisible au travers des blocs
+  numero:
+    # Hauteur au-dessus du centre de la pièce
+    hauteur: 0.6
+    taille: 1.5
+  # La pièce fantôme, vue de l'éditeur seul tant qu'il tient l'outil, là où son clic droit poserait une pièce. Elle a le
+  # modèle de affichage.pieces, immobile. Rien ne part tant que la place visée ne change pas.
+  apercu:
+    # Ticks entre deux regards
+    periode: 2
+    # Un contour lumineux, de cette couleur
+    lueur: true
+    couleur: "#FFFFFF"
+  # La barre d'action, tant qu'il tient l'outil (messages.yml, editeur.barre)
+  barre:
+    # Ticks entre deux rappels des gestes
+    periode: 40
+    # Ticks pendant lesquels une pose ou un retrait reste écrit avant le rappel suivant
+    confirmation: 40
+  # Les sons des gestes, pour l'éditeur seul
+  sons:
+    pose:
+      nom: block.amethyst_block.place
+      volume: 1.0
+      hauteur: 1.2
+    retrait:
+      nom: block.amethyst_block.break
+      volume: 1.0
+      hauteur: 0.9
+    annulation:
+      nom: item.book.page_turn
+      volume: 1.0
+      hauteur: 1.0
+    refus:
+      nom: block.note_block.bass
+      volume: 1.0
+      hauteur: 0.6
+  # Les particules d'une pose et d'un retrait, au centre de la pièce, pour l'éditeur seul
+  particules:
+    pose:
+      type: HAPPY_VILLAGER
+      nombre: 10
+      etalement: 0.25
+      vitesse: 0
+    retrait:
+      type: SMOKE
+      nombre: 10
+      etalement: 0.2
+      vitesse: 0.02
 
-# Mode /shpieces show : le numéro de chaque pièce écrit au-dessus d'elle
-apercu:
-  # Hauteur au-dessus du centre de la pièce
-  hauteur: 0.6
-  taille: 1.5
+liste:
+  # Pièces les plus proches que /shpieces list donne à un joueur
+  plus-proches: 8

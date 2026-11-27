@@ -46,6 +46,11 @@ final class Moteur implements Listener {
     static final int DELAI_MOUVEMENT = 4;
     /** Ticks entre l'apparition d'un display et l'envoi de son objet : le jeu du joueur a eu le temps de le poser. */
     static final int DELAI_OBJET = 2;
+    /**
+     * Numéros d'éditeur faits au plus par tick. Chacun coûte une centaine de microsecondes la première fois : un éditeur qui
+     * découvre cent pièces les reçoit toutes tout de suite, et leurs numéros en quelques ticks, sans à-coup.
+     */
+    static final int NUMEROS_PAR_TICK = 10;
 
     private enum Genre {REVELER, GROSSIR, MONTER, FINIR}
 
@@ -68,10 +73,14 @@ final class Moteur implements Listener {
 
     private volatile Carte carte = Carte.VIDE;
     private Registre registre = new Registre();
+    private Atelier atelier;
     private Fabrique fabrique;
     private Pas pas;
     private Flottants flottants;
     private long tick;
+    /** Change à chaque pièce posée, retirée ou relue : les éditeurs revoient alors la place qu'ils visent. */
+    private long version;
+    private int numerosCeTick;
     private int tours;
     private int erreurs;
     private int[] ids = new int[64];
@@ -88,8 +97,16 @@ final class Moteur implements Listener {
         this.cleTotal = new NamespacedKey(plugin, "total");
     }
 
+    void atelier(Atelier atelier) {
+        this.atelier = atelier;
+    }
+
     long tick() {
         return tick;
+    }
+
+    long version() {
+        return version;
     }
 
     Carte carte() {
@@ -98,6 +115,10 @@ final class Moteur implements Listener {
 
     Registre registre() {
         return registre;
+    }
+
+    Fabrique fabrique() {
+        return fabrique;
     }
 
     Etat etat(UUID uuid) {
@@ -126,7 +147,7 @@ final class Moteur implements Listener {
         }
     }
 
-    /** Fait tourner le plugin : à appeler une fois, avant le premier tick, avec ce que parcours.yml et config.yml décrivent. */
+    /** Fait tourner le plugin : à appeler une fois, avant le premier tick, avec ce que pieces.yml et config.yml décrivent. */
     void demarrer(Registre r) {
         for (Player p : Bukkit.getOnlinePlayers()) {
             arrivee(p);
@@ -137,8 +158,9 @@ final class Moteur implements Listener {
     // ------------------------------------------------------------------ tick
 
     void avancer() {
-        long debut = System.nanoTime(), t = debut;
+        long debut = System.nanoTime(), t;
         tick++;
+        numerosCeTick = 0;
         long maintenant = debut / 1_000_000L;
         Runnable r;
         while ((r = file.poll()) != null) {
@@ -157,6 +179,7 @@ final class Moteur implements Listener {
                 signaler(e);
             }
         }
+        atelier.avancer(tick);
         t = System.nanoTime() - debut;
         nanos[tranche] += t;
         if (t > pires[tranche]) {
@@ -196,7 +219,7 @@ final class Moteur implements Listener {
                 if (v.aRevoir || tick >= v.prochain || !w.getUID().equals(v.monde) || distance2(l, v) >= 1.0) {
                     actualiser(v, l, reg);
                 }
-                if (v.nombre > 0 && !v.apercu) {
+                if (v.nombre > 0 && v.editeur == null) {
                     ramasser(v, l, reg, maintenant);
                 } else {
                     v.dValide = false;
@@ -234,11 +257,13 @@ final class Moteur implements Listener {
         while ((t = fins.peekFirst()) != null && t.echeance <= tick) {
             fins.pollFirst();
             Tache tache = t;
-            executer(() -> {
-                if (tache.vue.joueur.isOnline()) {
-                    envoyer(tache.vue, tache.texte.fin);
-                }
-            });
+            executer(() -> finir(tache));
+        }
+    }
+
+    private void finir(Tache tache) {
+        if (tache.vue.joueur.isOnline()) {
+            envoyer(tache.vue, tache.texte.fin);
         }
     }
 
@@ -275,24 +300,32 @@ final class Moteur implements Listener {
         v.pret = tick + plugin.reglages().modele().reprise();
         Vue ancienne = vues.put(id, v);
         if (ancienne != null) {
+            atelier.depart(ancienne);
             detacher(ancienne, false);
             liste.remove(ancienne);
         }
         liste.add(v);
     }
 
-    /** Relit les statistiques gardées dans les données du joueur : le total, et les meilleurs temps. */
+    /**
+     * Relit le total gardé dans les données du joueur. Les meilleurs temps des parcours de SHPieces 1 n'ont plus de sens :
+     * ils sont effacés.
+     */
     private void charger(Player p, Etat etat) {
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         Integer total = pdc.get(cleTotal, PersistentDataType.INTEGER);
         etat.total = total == null ? 0 : total;
+        List<NamespacedKey> anciennes = null;
         for (NamespacedKey k : pdc.getKeys()) {
             if (k.getNamespace().equals(cleTotal.getNamespace()) && k.getKey().startsWith("record.")) {
-                Long ms = pdc.get(k, PersistentDataType.LONG);
-                if (ms != null) {
-                    etat.records.put(k.getKey().substring("record.".length()), ms);
+                if (anciennes == null) {
+                    anciennes = new ArrayList<>();
                 }
+                anciennes.add(k);
             }
+        }
+        if (anciennes != null) {
+            anciennes.forEach(pdc::remove);
         }
         etat.charge = true;
     }
@@ -316,6 +349,7 @@ final class Moteur implements Listener {
             if (v != null && v.joueur == p) {
                 vues.remove(id);
                 liste.remove(v);
+                atelier.depart(v);
                 detacher(v, false);
                 v.etat.departMs = System.nanoTime() / 1_000_000L;
             }
@@ -378,6 +412,9 @@ final class Moteur implements Listener {
                 v.doute = tick;
                 v.pret = tick;
                 v.aRevoir = true;
+                if (v.editeur != null) {
+                    v.editeur.douteux = true;
+                }
             }
         });
     }
@@ -388,14 +425,17 @@ final class Moteur implements Listener {
         v.pret = Math.max(v.pret, tick + attente);
         v.aRevoir = true;
         v.dValide = false;
+        if (v.editeur != null) {
+            v.editeur.douteux = true;
+        }
     }
 
-    /** Un monde qui se charge réveille les pièces d'un parcours qui l'attendait ; les autres mondes ne concernent pas le plugin. */
+    /** Un monde qui se charge ou se décharge refait les pièces, s'il en a ; les autres mondes ne concernent pas le plugin. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onMondeCharge(WorldLoadEvent e) {
         String nom = e.getWorld().getName();
         plusTard(() -> {
-            if (registre.parcours.values().stream().anyMatch(p -> p.monde.equals(nom))) {
+            if (registre.pieces.values().stream().anyMatch(p -> p.nomMonde.equals(nom))) {
                 refaire();
             }
         });
@@ -405,7 +445,7 @@ final class Moteur implements Listener {
     public void onMondeDecharge(WorldUnloadEvent e) {
         String nom = e.getWorld().getName();
         plusTard(() -> {
-            if (registre.parcours.values().stream().anyMatch(p -> p.monde.equals(nom))) {
+            if (registre.pieces.values().stream().anyMatch(p -> p.nomMonde.equals(nom))) {
                 refaire();
             }
         });
@@ -427,7 +467,7 @@ final class Moteur implements Listener {
         pont.envoyer(v.connexion, paquet);
     }
 
-    private void envoyerLot(Vue v, List<Object> lot) {
+    void envoyerLot(Vue v, List<Object> lot) {
         if (lot != null && !lot.isEmpty()) {
             envoyer(v, pont.lot(lot));
         }
@@ -456,7 +496,7 @@ final class Moteur implements Listener {
             for (Partie pt : p.parties) {
                 n = noter(n, pt.id);
             }
-            if (v.apercu && p.etiquette != null) {
+            if (v.editeur != null && p.etiquette != null) {
                 n = noter(n, p.etiquette.id);
             }
         }
@@ -473,7 +513,10 @@ final class Moteur implements Listener {
 
     // ------------------------------------------------------------------ ce que voit un joueur
 
-    /** Remet à jour les pièces d'un joueur : celles qu'il perd de vue, celles qui arrivent à portée. */
+    /**
+     * Remet à jour les pièces d'un joueur : celles qu'il perd de vue, celles qui arrivent à portée. Un éditeur voit toutes
+     * les pièces, même celles qu'il a ramassées, jusqu'à la distance d'édition.
+     */
     private void actualiser(Vue v, Location l, Reglages reg) {
         World w = l.getWorld();
         UUID uid = w.getUID();
@@ -495,23 +538,24 @@ final class Moteur implements Listener {
             return;
         }
         v.droit = v.joueur.hasPermission("shpieces.ramasser") && (reg.modele().bedrock() || !v.bedrock);
-        double portee = reg.modele().distance(), limite = portee + reg.modele().marge();
+        boolean edition = v.editeur != null;
+        double portee = edition ? reg.edition().distance() : reg.modele().distance(), limite = portee + reg.modele().marge();
         double hauteur = reg.modele().hauteur();
-        boolean autorise = v.droit && cm != null;
+        boolean autorise = (edition || v.droit) && cm != null;
         Etat etat = v.etat;
 
         // celles qu'il ne voit plus
         int n = 0;
         for (int i = v.nombre - 1; i >= 0; i--) {
             Piece p = v.liste[i];
-            boolean garder = autorise && p.vivante && p.monde == w && p.parties != null && (v.apercu || !etat.collectees.get(p.id))
+            boolean garder = autorise && p.vivante && p.monde == w && p.parties != null && (edition || !etat.collectees.get(p.id))
                     && distance2(p, hauteur, v) <= limite * limite;
             if (!garder) {
                 if (p.parties != null) {
                     for (Partie pt : p.parties) {
                         n = noter(n, pt.id);
                     }
-                    if (v.apercu && p.etiquette != null) {
+                    if (edition && p.etiquette != null) {
                         n = noter(n, p.etiquette.id);
                     }
                 }
@@ -542,6 +586,17 @@ final class Moteur implements Listener {
             }
             v.doute = 0;
         }
+        // un éditeur : les numéros qui n'avaient pas pu partir
+        if (edition && !v.sansNumero.isEmpty()) {
+            for (int i = 0; i < v.nombre; i++) {
+                if (v.sansNumero.get(v.liste[i].id)) {
+                    if (lot == null) {
+                        lot = new ArrayList<>(16);
+                    }
+                    numero(v, v.liste[i], lot);
+                }
+            }
+        }
         // celles qui arrivent à portée
         Grille g = cm.large;
         int minX = g.cellule(v.px - portee), maxX = g.cellule(v.px + portee);
@@ -550,7 +605,7 @@ final class Moteur implements Listener {
             for (int cz = minZ; cz <= maxZ; cz++) {
                 for (int i = g.premier(cx, cz); i >= 0; i = g.suivant(i)) {
                     Piece p = cm.pieces[i];
-                    if (!p.vivante || v.vus.get(p.id) || (!v.apercu && etat.collectees.get(p.id)) || distance2(p, hauteur, v) > portee * portee) {
+                    if (!p.vivante || v.vus.get(p.id) || (!edition && etat.collectees.get(p.id)) || distance2(p, hauteur, v) > portee * portee) {
                         continue;
                     }
                     if (!v.joueur.isChunkSent(Chunk.getChunkKey((int) Math.floor(p.x) >> 4, (int) Math.floor(p.z) >> 4))) {
@@ -588,18 +643,28 @@ final class Moteur implements Listener {
             }
             objet |= pt.objet != null;
         }
-        if (v.apercu) {
-            Etiquette e = etiquette(p);
-            if (e != null) {
-                lot.add(e.ajout);
-                lot.add(e.donnees);
-            }
+        if (v.editeur != null) {
+            numero(v, p, lot);
         }
         return objet;
     }
 
+    /** Le numéro de la pièce, pour un éditeur ; s'il n'a pas pu être fait à ce tick, il partira à un prochain passage. */
+    private void numero(Vue v, Piece p, List<Object> lot) {
+        Etiquette e = etiquette(p);
+        if (e != null) {
+            lot.add(e.ajout);
+            lot.add(e.donnees);
+            v.sansNumero.clear(p.id);
+        } else if (p.monde != null) {
+            v.sansNumero.set(p.id);
+            v.prochain = Math.min(v.prochain, tick + 1);
+        }
+    }
+
     private Etiquette etiquette(Piece p) {
-        if (p.etiquette == null && p.monde != null) {
+        if (p.etiquette == null && p.monde != null && numerosCeTick < NUMEROS_PAR_TICK) {
+            numerosCeTick++;
             p.etiquette = fabrique.etiquette(p, p.monde, plugin.textes());
         }
         return p.etiquette;
@@ -819,7 +884,7 @@ final class Moteur implements Listener {
             v.retirer(i);
             envoyer(v, pont.retrait(java.util.Arrays.copyOf(ids, n)));
         }
-        etat.ajouter(p.id, p.parcours.id, maintenant, maintenant + reg.reapparition() * 1000L);
+        etat.ajouter(p.id, maintenant + reg.reapparition() * 1000L);
 
         int rang = Serie.rang(etat.rang, etat.dernierMs, maintenant, Math.round(reg.suite().delai() * 1000));
         etat.rang = rang;
@@ -870,36 +935,17 @@ final class Moteur implements Listener {
                 joueur.sendActionBar(Textes.composant(barre));
             }
         }
-        textes.envoyer(joueur, "piece", "argent", argent, "serie", serie, "parcours", p.parcours.nom);
+        textes.envoyer(joueur, "piece", "argent", argent, "serie", serie);
 
         plugin.payer(joueur, reg.gain().argent());
         for (String c : reg.gain().commandes()) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()).replace("%parcours%", p.parcours.id));
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
         }
-        verifierParcours(v, p.parcours, reg, maintenant);
-    }
-
-    /** Toutes les pièces du parcours sont ramassées, et aucune n'est revenue : il est terminé. */
-    private void verifierParcours(Vue v, Parcours parcours, Reglages reg, long maintenant) {
-        Carte.Info info = carte.parcours.get(parcours.id);
-        Etat etat = v.etat;
-        if (info == null || info.pieces() < reg.fin().minimum() || etat.compte(parcours.id) < info.pieces()) {
-            return;
-        }
-        Player joueur = v.joueur;
-        Textes textes = plugin.textes();
-        long duree = maintenant - etat.debut(parcours.id);
-        Long ancien = etat.records.get(parcours.id);
-        boolean record = ancien == null || duree < ancien;
-        if (record) {
-            etat.records.put(parcours.id, duree);
-            joueur.getPersistentDataContainer().set(new NamespacedKey(plugin, "record." + parcours.id), PersistentDataType.LONG, duree);
-        }
-        textes.envoyer(joueur, record ? "parcours-record" : "parcours-termine", "parcours", parcours.nom, "temps", textes.duree(duree),
-                "ancien", ancien == null ? "" : textes.duree(ancien));
-        jouer(joueur, reg.fin().son(), reg.fin().son().hauteur());
-        for (String c : reg.fin().commandes()) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()).replace("%parcours%", parcours.id));
+        Reglages.Palier palier = reg.palier();
+        if (Reglages.Palier.atteint(etat.total, palier.tousLes())) {
+            for (String c : palier.commandes()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
+            }
         }
     }
 
@@ -912,23 +958,23 @@ final class Moteur implements Listener {
     // ------------------------------------------------------------------ pièces
 
     /**
-     * Prend en compte de nouveaux parcours : tout ce que les joueurs voyaient est retiré de chez eux, les displays sont
+     * Prend en compte de nouvelles pièces : tout ce que les joueurs voyaient est retiré de chez eux, les displays sont
      * refaits d'après la configuration, et chacun repart de zéro. À appeler sur le fil principal.
      */
     void appliquer(Registre nouveau) {
         for (Vue v : liste) {
             detacher(v, true);
         }
-        for (Parcours pa : registre.parcours.values()) {
-            for (Piece p : pa.pieces) {
-                p.vivante = false;
-            }
+        for (Piece p : registre.pieces.values()) {
+            p.vivante = false;
         }
+        // un numéro déjà donné pendant que le serveur tourne ne l'est jamais une deuxième fois, même si le fichier recule
+        nouveau.prochain = Math.max(nouveau.prochain, registre.prochain);
         registre = nouveau;
         refaire();
     }
 
-    /** Refait les displays et les grilles, sans toucher aux parcours : après un changement de réglages ou de mondes. */
+    /** Refait les displays et les grilles, sans toucher aux pièces : après un changement de réglages ou de mondes. */
     void refaire() {
         Reglages reg = plugin.reglages();
         for (Vue v : liste) {
@@ -938,60 +984,119 @@ final class Moteur implements Listener {
         pas = fabrique.pas();
         World premier = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
         flottants = premier == null ? null : new Flottants(pont, premier, reg.retour().texte(), DELAI_MOUVEMENT, reg.modele());
-        for (Parcours pa : registre.parcours.values()) {
-            World monde = Bukkit.getWorld(pa.monde);
-            for (Piece p : pa.pieces) {
-                p.monde = monde;
-                p.etiquette = null;
-                p.parties = monde == null ? null : fabrique.construire(p, monde);
-            }
+        for (Piece p : registre.pieces.values()) {
+            construire(p);
         }
-        reconstruire();
+        carte = Carte.construire(registre);
+        for (Etat e : etats.values()) {
+            e.reconcilier(carte);
+        }
+        version++;
+        if (atelier != null) {
+            atelier.refaire();
+        }
     }
 
-    /** Range les pièces : après en avoir ajouté ou retiré. Les joueurs repassent au prochain tick. */
-    void reconstruire() {
+    private void construire(Piece p) {
+        World monde = Bukkit.getWorld(p.nomMonde);
+        p.monde = monde;
+        p.etiquette = null;
+        p.parties = monde == null ? null : fabrique.construire(p, monde);
+    }
+
+    /** Range les pièces après en avoir posé ou retiré une ; les joueurs gardent ce qu'ils voient. */
+    private void reconstruire() {
         carte = Carte.construire(registre);
         for (Vue v : liste) {
-            v.aRevoir = true;
-            v.carte = carte.mondes.get(v.monde);
+            v.carte = v.monde == null ? null : carte.mondes.get(v.monde);
         }
+        version++;
+    }
+
+    /** Une pièce de plus, sous le prochain numéro : elle apparaît tout de suite, en grossissant, chez ceux qui sont à portée. */
+    Piece poser(String monde, double x, double y, double z) {
+        Piece p = registre.poser(monde, x, y, z);
+        construire(p);
+        reconstruire();
+        apparaitre(p);
+        return p;
+    }
+
+    /** Une pièce retirée qui revient sous son numéro : comme une pose. */
+    Piece remettre(int id, String monde, double x, double y, double z) {
+        Piece p = registre.remettre(id, monde, x, y, z);
+        construire(p);
+        reconstruire();
+        apparaitre(p);
+        return p;
+    }
+
+    /** Retire la pièce de partout : elle disparaît tout de suite chez tous, et les joueurs l'oublient. */
+    void retirer(Piece p) {
+        for (Vue v : liste) {
+            if (!v.vus.get(p.id)) {
+                continue;
+            }
+            int i = v.index(p);
+            if (i < 0) {
+                continue;
+            }
+            int n = 0;
+            if (p.parties != null) {
+                for (Partie pt : p.parties) {
+                    n = noter(n, pt.id);
+                }
+            }
+            if (v.editeur != null && p.etiquette != null) {
+                n = noter(n, p.etiquette.id);
+            }
+            v.retirer(i);
+            if (n > 0 && v.joueur.isOnline()) {
+                envoyer(v, pont.retrait(java.util.Arrays.copyOf(ids, n)));
+            }
+        }
+        p.vivante = false;
+        registre.pieces.remove(p.id);
+        reconstruire();
         for (Etat e : etats.values()) {
             e.reconcilier(carte);
         }
     }
 
-    /** Une pièce de plus : ses displays sont faits tout de suite, les joueurs à portée la voient au prochain tick. */
-    Piece ajouterPiece(Parcours parcours, double x, double y, double z) {
-        Piece p = new Piece(registre.prochain++, parcours, x, y, z);
-        World monde = Bukkit.getWorld(parcours.monde);
-        p.monde = monde;
-        p.parties = monde == null ? null : fabrique.construire(p, monde);
-        parcours.pieces.add(p);
-        reconstruire();
-        return p;
-    }
-
-    /** Retire la pièce de partout : ceux qui la voient la perdent au prochain tick. */
-    void retirerPiece(Piece p) {
-        p.vivante = false;
-        p.parcours.pieces.remove(p);
-        reconstruire();
-    }
-
-    Parcours creerParcours(String id, String nom, String monde) {
-        Parcours p = new Parcours(id, nom, monde);
-        registre.parcours.put(id, p);
-        reconstruire();
-        return p;
-    }
-
-    void supprimerParcours(Parcours p) {
-        for (Piece piece : p.pieces) {
-            piece.vivante = false;
+    /** Montre une pièce toute neuve à ceux qui la verraient : elle grossit depuis presque rien, comme une pièce qui revient. */
+    private void apparaitre(Piece p) {
+        if (p.monde == null || p.parties == null) {
+            return;
         }
-        registre.parcours.remove(p.id);
-        reconstruire();
+        Reglages reg = plugin.reglages();
+        UUID uid = p.monde.getUID();
+        double hauteur = reg.modele().hauteur();
+        long chunk = Chunk.getChunkKey((int) Math.floor(p.x) >> 4, (int) Math.floor(p.z) >> 4);
+        int pose = pas.actif() ? pas.apparition(tick, DELAI_MOUVEMENT) : 0;
+        for (Vue v : liste) {
+            boolean edition = v.editeur != null;
+            if (!uid.equals(v.monde) || v.carte == null || tick < v.pret || v.vus.get(p.id) || (!edition && !v.droit)) {
+                continue;
+            }
+            double portee = edition ? reg.edition().distance() : reg.modele().distance();
+            if (distance2(p, hauteur, v) > portee * portee || !v.joueur.isChunkSent(chunk)) {
+                continue;
+            }
+            List<Object> lot = new ArrayList<>(6);
+            boolean objets = ajouter(v, p, lot, true, pose);
+            envoyerLot(v, lot);
+            programmer(v, objets, true);
+        }
+    }
+
+    /** Un joueur entre en mode édition ou en sort : ce qu'il voit est refait au prochain passage, avec ou sans les numéros. */
+    void voir(Vue v, Editeur e) {
+        if (v.joueur.isOnline()) {
+            detacher(v, true);
+        } else {
+            detacher(v, false);
+        }
+        v.editeur = e;
     }
 
     /** Remet toutes les pièces d'un joueur. */
@@ -1006,17 +1111,6 @@ final class Moteur implements Listener {
         }
     }
 
-    /** Un admin voit toutes les pièces avec leur numéro, ou n'y revient plus ; renvoie le nouvel état. */
-    boolean basculerApercu(Player p) {
-        Vue v = vues.get(p.getUniqueId());
-        if (v == null) {
-            return false;
-        }
-        detacher(v, true);
-        v.apercu = !v.apercu;
-        return v.apercu;
-    }
-
     /** Oublie les joueurs partis dont tout est revenu : leur état ne sert plus. */
     private void purger(long maintenant) {
         long delai = Math.round(plugin.reglages().suite().delai() * 1000);
@@ -1024,8 +1118,19 @@ final class Moteur implements Listener {
                 && !vues.containsKey(e.uuid));
     }
 
-    /** Ferme tout : à l'arrêt du plugin, pour ne laisser aucune entité figée chez les joueurs. */
+    /**
+     * Ferme tout : à l'arrêt du plugin, pour ne laisser aucune entité figée chez les joueurs. Les pièces, leurs numéros et
+     * les textes de gain encore en train de monter leur sont retirés.
+     */
     void fermer() {
+        Tache t;
+        while ((t = fins.pollFirst()) != null) {
+            try {
+                finir(t);
+            } catch (RuntimeException e) {
+                // le joueur est peut-être déjà parti
+            }
+        }
         for (Vue v : liste) {
             try {
                 detacher(v, true);
@@ -1036,7 +1141,6 @@ final class Moteur implements Listener {
         file.clear();
         objets.clear();
         mouvements.clear();
-        fins.clear();
     }
 
     // ------------------------------------------------------------------ état, pour /shpieces info

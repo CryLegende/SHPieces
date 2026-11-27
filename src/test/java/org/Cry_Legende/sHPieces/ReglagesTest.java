@@ -49,7 +49,6 @@ class ReglagesTest {
         assertEquals(300, r.reapparition());
         assertEquals(50.0, r.gain().argent());
         assertTrue(r.gain().commandes().isEmpty());
-        assertTrue(r.fin().commandes().isEmpty());
         assertEquals(3.0f, r.suite().delai());
         assertEquals(8, r.suite().demiTons().length);
         assertEquals(12, r.suite().demiTons()[7]);
@@ -288,6 +287,121 @@ class ReglagesTest {
         assertEquals(3.0, r.retour().particule().devant());
         assertTrue(erreur("retour:\n  texte:\n    devant: -1").contains("retour.texte.devant"));
         assertTrue(erreur("retour:\n  particules:\n    devant: 20").contains("retour.particules.devant"));
+    }
+
+    /** Une exp de network toutes les 5 pièces, par les commandes des autres récompenses du serveur. */
+    @Test
+    void palierParDefaut() {
+        Reglages r = Reglages.lire(jar(), jar());
+        assertEquals(5, r.palier().tousLes());
+        assertEquals(java.util.List.of("shnetworklevel exp give %player% 1",
+                "sm %player% &b+1 exp de network%shnetworklevel_bonus_texte% &7(/network)"), r.palier().commandes());
+        assertEquals(0, Reglages.lire(yaml("palier:\n  tous-les: 0"), jar()).palier().tousLes());
+        assertTrue(erreur("palier:\n  tous-les: -1").contains("palier.tous-les"));
+        assertTrue(erreur("palier:\n  tous-les: souvent").contains("palier.tous-les"));
+    }
+
+    /** Le palier part à chaque multiple, jamais entre deux, jamais quand il est coupé. */
+    @Test
+    void palierAtteint() {
+        int vus = 0;
+        for (int total = 1; total <= 30; total++) {
+            boolean atteint = Reglages.Palier.atteint(total, 5);
+            assertEquals(total % 5 == 0, atteint, "total " + total);
+            if (atteint) {
+                vus++;
+            }
+        }
+        assertEquals(6, vus);
+        assertFalse(Reglages.Palier.atteint(4, 5));
+        assertTrue(Reglages.Palier.atteint(5, 5));
+        assertTrue(Reglages.Palier.atteint(10, 5));
+        assertFalse(Reglages.Palier.atteint(0, 5));
+        assertFalse(Reglages.Palier.atteint(5, 0));
+        assertTrue(Reglages.Palier.atteint(1, 1));
+    }
+
+    @Test
+    void editeurParDefaut() {
+        Reglages.Edition e = Reglages.lire(jar(), jar()).edition();
+        assertEquals(64, e.distance());
+        assertEquals(1.0, e.ecart());
+        assertEquals(20, e.annulations());
+        assertEquals(8, e.delaiClic());
+        assertEquals(Material.BLAZE_ROD, e.outil().objet());
+        assertEquals("", e.outil().modele());
+        assertTrue(e.apercu().lueur());
+        assertEquals(0xFFFFFF, e.apercu().couleur().asRGB());
+        assertEquals("block.amethyst_block.place", e.sonPose().nom());
+        assertEquals("block.note_block.bass", e.sonRefus().nom());
+        assertEquals(Particle.HAPPY_VILLAGER, e.effetPose().type());
+        assertEquals(8, Reglages.lire(jar(), jar()).liste().plusProches());
+    }
+
+    @Test
+    void editeurValeursFaussesNommees() {
+        assertTrue(erreur("editeur:\n  distance: 500").contains("editeur.distance"));
+        assertTrue(erreur("editeur:\n  outil:\n    objet: PAS_UN_OBJET").contains("editeur.outil.objet"));
+        assertTrue(erreur("editeur:\n  outil:\n    objet: AIR").contains("editeur.outil.objet"));
+        assertTrue(erreur("editeur:\n  outil:\n    modele: Mon Modèle").contains("editeur.outil.modele"));
+        assertTrue(erreur("editeur:\n  apercu:\n    couleur: blanc").contains("editeur.apercu.couleur"));
+        assertTrue(erreur("editeur:\n  sons:\n    pose:\n      nom: PAS UN SON").contains("editeur.sons.pose.nom"));
+        assertTrue(erreur("editeur:\n  particules:\n    retrait:\n      type: DUST").contains("editeur.particules.retrait.type"));
+        assertTrue(erreur("editeur:\n  annulations: -2").contains("editeur.annulations"));
+        assertTrue(erreur("liste:\n  plus-proches: 900").contains("liste.plus-proches"));
+        Reglages r = Reglages.lire(yaml("""
+                editeur:
+                  outil:
+                    objet: stick
+                    modele: monpack:outil
+                """), jar());
+        assertEquals(Material.STICK, r.edition().outil().objet());
+        assertEquals("monpack:outil", r.edition().outil().modele());
+    }
+
+    /** La configuration d'Opale (1.2) se lit encore : ses sections de parcours ne servent plus, rien d'autre ne change. */
+    @Test
+    void configurationDeLaVersionUnSeLit() {
+        Reglages r = Reglages.lire(yaml("""
+                termine:
+                  minimum: 2
+                  son:
+                    nom: entity.player.levelup
+                    volume: 0.8
+                    hauteur: 1.0
+                  commandes:
+                apercu:
+                  hauteur: 0.6
+                  taille: 1.5
+                retour:
+                  texte:
+                    duree: 16
+                    montee: 0.7
+                    devant: 3.4
+                    hauteur: 1.55
+                """), jar());
+        assertEquals(16, r.retour().texte().duree());
+        assertEquals(3.4, r.retour().texte().devant(), 1e-6);
+        assertEquals(5, r.palier().tousLes(), "le palier vient du jar");
+        assertEquals(64, r.edition().distance(), "l'éditeur aussi");
+    }
+
+    /** Le config.yml d'Opale, celui de la 1.2, tel quel : le modèle Soleil en deux plaques et le texte réglé pour un coureur. */
+    @Test
+    void leFichierDOpaleDeLaVersionUnSeLit() {
+        YamlConfiguration opale = YamlConfiguration.loadConfiguration(new InputStreamReader(
+                ReglagesTest.class.getResourceAsStream("/config-1.2-opale.yml"), StandardCharsets.UTF_8));
+        Reglages r = Reglages.lire(opale, jar());
+        assertEquals(2, r.modele().parties().size());
+        assertFalse(r.modele().parties().get(0).tete().isEmpty());
+        assertEquals(0.1875f, r.modele().parties().get(0).tz());
+        assertEquals(3.4, r.retour().texte().devant(), 1e-6);
+        assertEquals(1.55, r.retour().texte().hauteur(), 1e-6);
+        assertEquals(16, r.retour().texte().duree());
+        assertEquals(300, r.reapparition());
+        assertEquals(50.0, r.gain().argent());
+        assertEquals(5, r.palier().tousLes());
+        assertEquals(Material.BLAZE_ROD, r.edition().outil().objet());
     }
 
     @Test

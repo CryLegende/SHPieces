@@ -1,0 +1,95 @@
+# ============================================================================
+#  SHPieces : messages du chat et textes écrits au-dessus des pièces
+# ============================================================================
+#  Codes couleur & et &#RRGGBB acceptés. Format SkyHand pour le chat : préfixe
+#  de la couleur du type, texte en &7, mots importants dans la couleur du type.
+#    &a succès · &e information · &6 avertissement · &c erreur
+#  Un message vide n'est pas envoyé.
+# ============================================================================
+
+chat:
+  # Écrit à chaque pièce ramassée : vide, pour ne pas remplir le chat. {argent} gain · {serie} rang dans la série · {parcours} nom du parcours
+  piece: ""
+  # {parcours} nom du parcours · {temps} durée · {ancien} ancien record
+  parcours-termine: "&7&l« &a&lSH &8&l» &7Parcours &a{parcours} &7terminé en &a{temps}&7."
+  parcours-record: "&7&l« &a&lSH &8&l» &7Parcours &a{parcours} &7terminé en &a{temps}&7, c'est un &anouveau record&7."
+
+  # {sous-commandes} celles que l'émetteur peut utiliser, séparées par |
+  usage: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces <{sous-commandes}>&7."
+  usage-trail: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces trail <create|delete|list>&7."
+  usage-trail-create: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces trail create <id> <nom>&7."
+  usage-trail-delete: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces trail delete <id>&7."
+  usage-add: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces add <parcours>&7."
+  usage-tp: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces tp <parcours> [numéro]&7."
+  usage-reset: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces reset <joueur>&7."
+  permission: "&7&l« &c&lSH &8&l» &7Tu n'as pas le droit d'utiliser cette commande."
+  joueur-seulement: "&7&l« &c&lSH &8&l» &7Cette commande se fait &cen jeu&7."
+
+  # {id} identifiant · {nom} nom affiché · {monde} monde
+  parcours-cree: "&7&l« &a&lSH &8&l» &7Parcours &a{nom} &7créé dans le monde &a{monde}&7, ajoute des pièces avec &e/shpieces add {id}&7."
+  parcours-existe: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7existe déjà."
+  parcours-identifiant: "&7&l« &c&lSH &8&l» &7Identifiant &c{id} &7refusé, il faut des lettres minuscules, des chiffres, des tirets ou des soulignés (32 au plus)."
+  parcours-inconnu: "&7&l« &c&lSH &8&l» &7Il n'y a pas de parcours &c{id}&7."
+  parcours-supprime: "&7&l« &a&lSH &8&l» &7Parcours &a{nom} &7supprimé avec ses &a{pieces} &7pièce(s)."
+  # {n} nombre de parcours
+  parcours-liste-entete: "&7&l« &e&lSH &8&l» &7Il y a &e{n} &7parcours."
+  parcours-liste-ligne: "&8  - &e{id} &7{nom}, &e{pieces} &7pièce(s) dans le monde &e{monde}"
+
+  # {numero} numéro de la pièce · {id} parcours · {total} pièces du parcours
+  piece-ajoutee: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7ajoutée au parcours &a{id}&7, qui en compte maintenant &a{total}&7."
+  piece-monde: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7est dans le monde &c{monde}&7, pas ici."
+  piece-existe: "&7&l« &6&lSH &8&l» &7Il y a déjà la pièce &6#{numero} &7ici, dans le parcours &6{id}&7."
+  piece-retiree: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7retirée du parcours &a{id}&7, qui en compte maintenant &a{total}&7."
+  # {distance} rayon de recherche
+  piece-aucune: "&7&l« &c&lSH &8&l» &7Aucune pièce à moins de &c{distance} &7blocs."
+  piece-inconnue: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7n'a pas de pièce &c#{numero}&7."
+  parcours-vide: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7n'a aucune pièce."
+  tp-ok: "&7&l« &a&lSH &8&l» &7Te voilà sur la pièce &a#{numero} &7du parcours &a{id}&7."
+  apercu-actif: "&7&l« &a&lSH &8&l» &7Tu vois toutes les pièces avec leur numéro et tu ne les ramasses pas, &e/shpieces show &7pour revenir."
+  apercu-coupe: "&7&l« &e&lSH &8&l» &7Tu vois de nouveau les pièces comme les joueurs et tu les ramasses."
+
+  # {joueur} nom du joueur
+  reset-ok: "&7&l« &a&lSH &8&l» &7Les pièces de &a{joueur} &7lui sont toutes revenues."
+  joueur-inconnu: "&7&l« &c&lSH &8&l» &7Je ne connais pas le joueur &c{joueur}&7."
+
+  # {parcours} parcours · {pieces} pièces en jeu · {suivis} joueurs suivis · {connectes} joueurs connectés
+  info: "&7&l« &e&lSH &8&l» &e{parcours} &7parcours, &e{pieces} &7pièces, &e{suivis} &7joueurs suivis dont &e{connectes} &7connectés."
+  # {moyenne} {pire} : microsecondes par tick sur la dernière minute (un tick dure 50 000 microsecondes) · {par-joueur} la moyenne divisée par les joueurs connectés
+  info-cout: "&7&l« &e&lSH &8&l» &7Le plugin prend &e{moyenne} µs &7par tick en moyenne et &e{pire} µs &7au pire, soit &e{par-joueur} µs &7par joueur connecté."
+  # Les mêmes mesures pour les seuls ticks où un pas de rotation part vers tous les joueurs : {moyenne} {pire} en microsecondes
+  info-pas: "&7&l« &e&lSH &8&l» &7Un tick où les pièces tournent prend &e{moyenne} µs &7en moyenne et &e{pire} µs &7au pire."
+  # Écrit seulement s'il y en a eu. Le détail des dix premières est dans la console.
+  info-erreurs: "&7&l« &6&lSH &8&l» &6{erreurs} &7erreur(s) d'affichage depuis le chargement, détail dans la console."
+  # {raison} : ce qui manque sur ce serveur
+  info-arrete: "&7&l« &c&lSH &8&l» &7Aucune pièce n'est affichée, &c{raison}&7."
+
+  reload-ok: "&7&l« &a&lSH &8&l» &7Configuration &arechargée&7."
+  # {fichier} le fichier en cause · {erreur} la ligne ou la clé fautive
+  reload-erreur: "&7&l« &c&lSH &8&l» &7Rien n'a changé, le fichier &c{fichier} &7pose problème, {erreur}"
+  ecriture-erreur: "&7&l« &c&lSH &8&l» &7Le changement est pris en compte mais &cparcours.yml &7n'a pas pu être écrit, {erreur}"
+
+# Texte qui monte au ramassage. {argent} : le gain · {serie} : le rang dans la série
+flottant:
+  texte: "&a+{argent} SHCoins"
+  # Dès la deuxième pièce d'une série
+  texte-serie: "&a+{argent} SHCoins &2×{serie}"
+
+# Barre d'action (retour.barre-d-action) : {argent} · {serie}
+barre:
+  texte: "&a+{argent} SHCoins &7(/money)"
+
+# Mode show : texte au-dessus de chaque pièce. {numero} · {parcours} nom du parcours
+apercu:
+  etiquette: "&e#{numero} &7{parcours}"
+
+# Durées écrites dans les messages
+temps:
+  # {s} secondes avec une décimale
+  secondes: "{s} s"
+  # {m} minutes · {s} secondes sur deux chiffres
+  minutes: "{m} min {s} s"
+
+# Valeurs de PlaceholderAPI
+placeholders:
+  # Meilleur temps d'un parcours que le joueur n'a jamais terminé
+  aucun-record: "-"

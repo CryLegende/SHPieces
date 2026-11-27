@@ -19,8 +19,8 @@ final class Vue {
     /** Décale les passages des joueurs les uns par rapport aux autres. */
     final int tour;
 
-    /** Un admin en mode « show » : il voit toutes les pièces avec leur numéro et ne ramasse rien. */
-    boolean apercu;
+    /** Un admin en mode édition : il voit toutes les pièces avec leur numéro et ne ramasse rien ; null sinon. */
+    Editeur editeur;
     /** Peut ramasser (permission) et voir (Bedrock autorisé) : sinon il ne voit rien. */
     boolean droit = true;
 
@@ -43,6 +43,8 @@ final class Vue {
 
     /** Les pièces qu'il voit, par numéro et dans l'ordre où il les a reçues. */
     final BitSet vus = new BitSet();
+    /** Éditeur : les pièces qu'il voit sans leur numéro encore, faute de temps au tick où elles sont arrivées. */
+    final BitSet sansNumero = new BitSet();
     Piece[] liste = new Piece[32];
     /** Tick où chacune lui est apparue. */
     long[] apparu = new long[32];
@@ -99,5 +101,6 @@ final class Vue {
         Arrays.fill(liste, 0, nombre, null);
         nombre = 0;
         vus.clear();
+        sansNumero.clear();
     }
 }

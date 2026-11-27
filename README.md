@@ -4,7 +4,7 @@
 
 # SHPieces
 
-*Des pièces posées sur les chemins du spawn, que les joueurs ramassent en marchant dessus.*
+*Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus, posées en jeu avec un éditeur.*
 
 <img src="https://img.shields.io/badge/Paper-26.3-f2a900?style=for-the-badge" alt="Paper 26.3"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
@@ -14,8 +14,8 @@
 
 ## Présentation
 
-Un petit jeu qui rapporte peu mais occupe les nouveaux et fait visiter le spawn : des pièces flottent sur les chemins, il
-suffit de passer dessus. Chaque joueur a les siennes.
+Un petit jeu qui rapporte peu mais occupe les nouveaux et fait visiter le spawn : des pièces flottent çà et là, il suffit
+de passer dessus. Chaque joueur a les siennes.
 
 - **Ramasser** : marcher dessus, sans clic. Le trajet entre deux contrôles compte, un joueur qui sprinte, saute ou vole ne
   passe pas au travers. Pas de ramassage en spectateur, en vanish, ni sans la permission `shpieces.ramasser`.
@@ -24,26 +24,59 @@ suffit de passer dessus. Chaque joueur a les siennes.
   délai court pendant l'absence. Rien n'est écrit sur le disque, tout est oublié au redémarrage.
 - **Récompense** : `recompense.argent` versé par Vault (50 SHCoins par défaut), plus des commandes console facultatives.
   Une série ne multiplie pas le gain.
+- **Palier** : chaque fois que le total d'un joueur atteint un multiple de `palier.tous-les` (5 par défaut), les commandes
+  de `palier.commandes` partent de la console (une exp de network et son message par défaut). `/shpieces reset` ne remet
+  pas le total à zéro.
 - **Série** : une pièce ramassée moins de `serie.delai` secondes après la précédente continue la série, et le son monte
   d'un cran (la gamme majeure par défaut, `serie.demi-tons`). Après le délai, il repart de la note de départ.
-- **Retour immédiat** : la pièce disparaît, une petite gerbe de particules, et un texte (`+50`, `+50 ×3` dans une série)
-  qui monte et s'efface, sans fond, avec ombre, droit. Le son, les particules et le texte ne sont envoyés qu'au joueur
-  qui ramasse. Le texte et les particules naissent devant lui, dans le sens où il va (son regard s'il est immobile) : celui
-  qui court voit son gain au lieu de le laisser derrière lui (`retour.texte.devant`, `retour.particules.devant`). Un mur
-  les rapproche jusqu'à l'air libre. La barre d'action est coupée par défaut.
-- **Parcours** : les pièces appartiennent à un parcours. En ramasser toutes avant que la première soit revenue le termine :
-  son de réussite, message avec la durée et « nouveau record » si c'est son meilleur temps. Le meilleur temps par parcours
-  et le total ramassé sont gardés dans les données du joueur.
-- **Pièce seule** : un parcours d'une seule pièce marche comme les autres, il ne se termine jamais (`termine.minimum`, 2 au
-  moins). C'est la façon de poser une pièce isolée.
+- **Retour immédiat** : la pièce disparaît, une petite gerbe de particules, et un texte (`+50 SHCoins`, `+50 SHCoins ×3`
+  dans une série) qui monte et s'efface, sans fond, avec ombre, droit. Le son, les particules et le texte ne sont envoyés
+  qu'au joueur qui ramasse. Le texte et les particules naissent devant lui, dans le sens où il va (son regard s'il est
+  immobile) : celui qui court voit son gain au lieu de le laisser derrière lui (`retour.texte.devant`,
+  `retour.particules.devant`). Un mur les rapproche jusqu'à l'air libre. La barre d'action est coupée par défaut.
 
 Utilisé sur : **Opale**.
+
+## L'éditeur
+
+`/shpieces editor` met l'admin en mode édition, `/shpieces editor` encore l'en sort.
+
+- **L'outil** (`editeur.outil`, un bâton de blaze qui brille par défaut) arrive dans une case libre de la barre, en main.
+  Il ne se jette pas, ne se range dans aucun conteneur, aucun cadre ni aucun sac, ne casse ni ne pose aucun bloc, et
+  disparaît quand le mode s'arrête : par la commande, à la déconnexion, au changement de monde, à la mort, à l'arrêt du
+  plugin. Un outil resté d'avant (arrêt brutal du serveur) disparaît à l'arrivée du joueur.
+- **Ce qu'il voit** : toutes les pièces à moins de `editeur.distance` blocs (64), même celles qu'il a ramassées, chacune
+  avec son numéro au-dessus, lisible au travers des blocs. Il n'en ramasse aucune.
+- **Clic droit** : une pièce est posée là où se tiendrait un joueur venu sur le bloc visé, au centre du bloc. Le bloc est
+  visé comme le joueur le voit (l'herbe et les fleurs comptent, mais se traversent) ; contre un mur ou sous un plafond, la
+  pièce descend jusqu'au sol (au plus `editeur.chute` cases). Sur un chemin, une dalle, un tapis ou une barrière, elle
+  prend la hauteur des pieds d'un joueur debout dessus. Refusé avec un message : rien de visé à portée, pas de sol, pas la
+  place pour un joueur debout (0,6 × 1,8 bloc), ou une pièce à moins de `editeur.ecart` bloc.
+- **Clic gauche** : la pièce visée est retirée. Le regard part de l'œil, la pièce dont le centre est le plus près de la
+  croix du viseur (à moins de `editeur.visee` bloc du rayon) est prise, sans passer au travers d'un bloc plein. Le bloc
+  n'est jamais cassé.
+- **Pièce fantôme** : tant qu'il tient l'outil, une pièce au contour lumineux, vue de lui seul, montre où le clic droit
+  la poserait. Elle ne bouge que quand la place visée change, d'un petit paquet par display.
+- **Barre d'action** : les gestes et le nombre de pièces, tant qu'il tient l'outil ; juste après un geste, le numéro de la
+  pièce posée ou retirée.
+- **Confirmation** : un son et des particules à chaque pose et à chaque retrait (`editeur.sons`, `editeur.particules`),
+  un son de refus.
+- **En direct** : chaque geste est écrit tout de suite dans `pieces.yml` (hors du fil principal, le dernier état gagne)
+  et se voit chez tous : la pièce posée apparaît en grossissant chez les joueurs à portée, la pièce retirée disparaît chez
+  chacun et sort de leur état.
+- **Annuler** : `/shpieces undo` défait sa dernière pose ou son dernier retrait, puis le précédent, jusqu'à
+  `editeur.annulations` gestes (20). Une pièce retirée revient sous son propre numéro. La console a sa propre pile (ses
+  `remove`).
+
+Deux clics trop rapprochés (moins de `editeur.delai-clic` ticks) ne comptent que pour un : un bouton tenu ne pose pas une
+rangée de pièces.
 
 ## Comment il travaille
 
 - **Aucune entité sur le serveur.** Chaque pièce est un ou deux item display que le serveur fabrique sans les poser dans
   le monde ; seuls les joueurs à moins de `affichage.distance` blocs en reçoivent les paquets. Rien à suivre, à faire
-  tourner ni à sauvegarder. Les paquets d'une pièce sont faits une fois et envoyés tels quels à chaque joueur.
+  tourner ni à sauvegarder. Les paquets d'une pièce sont faits une fois et envoyés tels quels à chaque joueur. Les numéros
+  et la pièce fantôme de l'éditeur sont faits de même.
 - **Rotation gratuite.** La pièce tourne par la rotation de l'entité, pas par sa transformation : le serveur règle
   `teleport_duration` sur la durée d'un pas puis envoie un petit paquet de rotation à chaque pas, et le jeu du joueur
   interpole l'angle. Un tour compte quatre pas au moins (un pas doit rester sous 180 degrés), plus si un pas dépasserait
@@ -56,10 +89,14 @@ Utilisé sur : **Opale**.
   paquets de pas. Mis à 0, la pièce reste à sa hauteur.
 - **Un seul travail par tick.** Une tâche, sur le fil principal. Un joueur est contrôlé un tick sur deux (ramassage,
   contre une grille de cases de 4 blocs), ses pièces ne sont recalculées que s'il a bougé d'un bloc ou toutes les
-  `affichage.periode` ticks (grille de cases de 16 blocs). Rien n'est alloué quand rien ne change.
+  `affichage.periode` ticks (grille de cases de 16 blocs). Un éditeur qui tient l'outil regarde une fois tous les
+  `editeur.apercu.periode` ticks, et rien n'est recalculé tant que son œil et son regard n'ont pas bougé. Le numéro d'une
+  pièce se fait la première fois qu'un éditeur la voit, dix par tick au plus : un éditeur qui découvre cent pièces les
+  reçoit tout de suite et leurs numéros en quelques ticks, sans à-coup. Rien n'est alloué quand rien ne change.
 - **Pas d'entité figée.** Chaque display garde le même numéro toute sa vie et son retrait est toujours envoyé :
-  éloignement, ramassage, changement de monde, rechargement, arrêt du plugin. Les événements des joueurs (départ,
-  réapparition, changement de monde, téléportation) ne font que déposer une tâche, exécutée sur le fil principal.
+  éloignement, ramassage, retrait par l'éditeur, changement de monde, rechargement, arrêt du plugin (PlugMan compris, les
+  textes de gain encore en train de monter aussi). Les événements des joueurs ne font que déposer une tâche, exécutée sur
+  le fil principal ; ceux de l'outil ne lisent que l'objet en cause.
 - **Rien n'est supposé reçu.** Ce qui part vers un joueur dont le jeu recharge (arrivée, mort, changement de monde) peut se
   perdre. Pendant `affichage.reprise` ticks rien ne lui est envoyé, ou jusqu'à ce que son jeu dise qu'il a fini de charger
   (`PlayerClientLoadedWorldEvent`). Une mort, une téléportation ou ce message rendent douteux tout ce qu'il avait reçu avant :
@@ -70,28 +107,25 @@ Utilisé sur : **Opale**.
 
 ## Dépendances
 
-- Optionnelle : `Vault` (l'argent des pièces ; sans lui, seules les commandes de `recompense.commandes` agissent)
+- Optionnelle : `Vault` (l'argent des pièces ; sans lui, seules les commandes agissent)
 - Optionnelle : `PlaceholderAPI`
 
 ## Commandes
 
 Racine admin `/shpieces`. Sans argument, une ligne d'usage ne liste que ce que l'émetteur peut utiliser. Les sous-commandes
-marchent en console quand elles n'ont pas besoin d'une position.
+marchent en console quand elles n'ont pas besoin d'une position. `editeur` et `annuler` sont acceptés pour `editor` et
+`undo`.
 
 | Commande | Description | Permission |
 |---|---|---|
-| `/shpieces trail create <id> <nom>` | Crée un parcours dans le monde où l'on se tient. L'identifiant : lettres minuscules, chiffres, `-` et `_`. | `shpieces.admin.trail` |
-| `/shpieces trail delete <id>` | Supprime un parcours et ses pièces. | `shpieces.admin.trail` |
-| `/shpieces trail list` | Liste les parcours. | `shpieces.admin.trail` |
-| `/shpieces add <parcours>` | Ajoute une pièce là où l'on se tient, au centre du bloc. | `shpieces.admin.add` |
-| `/shpieces remove` | Retire la pièce la plus proche, à moins de 2 blocs. | `shpieces.admin.remove` |
-| `/shpieces show` | Bascule : voir toutes les pièces avec leur numéro, sans les ramasser. | `shpieces.admin.show` |
-| `/shpieces tp <parcours> [numéro]` | Se téléporte à une pièce (la première sans numéro). | `shpieces.admin.tp` |
-| `/shpieces reset <joueur>` | Remet toutes les pièces d'un joueur et sa série. Ses statistiques sont gardées. | `shpieces.admin.reset` |
-| `/shpieces info` | Parcours, pièces, joueurs suivis, temps pris par le plugin sur la dernière minute. | `shpieces.admin.info` |
-| `/shpieces reload` | Relit `config.yml`, `messages.yml` et `parcours.yml`. Un fichier illisible annule tout et est nommé. | `shpieces.admin.reload` |
-
-Pour poser des pièces : `/shpieces show` d'abord, sinon l'admin ramasse chaque pièce en la posant.
+| `/shpieces editor` | Active ou coupe le mode édition : l'outil, toutes les pièces et leur numéro. | `shpieces.admin.editor` |
+| `/shpieces undo` | Défait sa dernière pose ou son dernier retrait (20 gestes au plus). | `shpieces.admin.undo` |
+| `/shpieces tp <numéro>` | Se téléporte à une pièce. | `shpieces.admin.tp` |
+| `/shpieces remove <numéro>` | Retire une pièce par son numéro ; se défait avec `undo`. | `shpieces.admin.remove` |
+| `/shpieces list` | Le nombre de pièces par monde ; en jeu, les plus proches, un clic pour y aller. | `shpieces.admin.list` |
+| `/shpieces reset <joueur>` | Remet toutes les pièces d'un joueur et sa série. Son total reste. | `shpieces.admin.reset` |
+| `/shpieces info` | Pièces, joueurs suivis, éditeurs, temps pris par le plugin sur la dernière minute. | `shpieces.admin.info` |
+| `/shpieces reload` | Relit `config.yml`, `messages.yml` et `pieces.yml`. Un fichier illisible annule tout et est nommé. | `shpieces.admin.reload` |
 
 ## Permissions
 
@@ -99,11 +133,11 @@ Pour poser des pièces : `/shpieces show` d'abord, sinon l'admin ramasse chaque 
 |---|---|---|
 | `shpieces.ramasser` | Voir et ramasser les pièces. | `true` |
 | `shpieces.admin` | Toute l'administration (parent des huit suivantes). | `op` |
-| `shpieces.admin.trail` | Créer, supprimer et lister les parcours. | `op` |
-| `shpieces.admin.add` | Ajouter une pièce. | `op` |
-| `shpieces.admin.remove` | Retirer une pièce. | `op` |
-| `shpieces.admin.show` | Mode « show ». | `op` |
+| `shpieces.admin.editor` | Le mode édition. | `op` |
+| `shpieces.admin.undo` | Défaire un geste. | `op` |
 | `shpieces.admin.tp` | Se téléporter à une pièce. | `op` |
+| `shpieces.admin.remove` | Retirer une pièce par son numéro. | `op` |
+| `shpieces.admin.list` | La liste des pièces. | `op` |
 | `shpieces.admin.reset` | Remettre les pièces d'un joueur. | `op` |
 | `shpieces.admin.info` | Voir l'état et le coût du plugin. | `op` |
 | `shpieces.admin.reload` | Recharger les fichiers. | `op` |
@@ -114,8 +148,6 @@ Pour poser des pièces : `/shpieces show` d'abord, sinon l'admin ramasse chaque 
 |---|---|
 | `%shpieces_total%` | Pièces ramassées depuis le début. |
 | `%shpieces_serie%` | Pièces de la série en cours, 0 si elle est finie. |
-| `%shpieces_record_<parcours>%` | Meilleur temps sur un parcours, `-` s'il n'en a pas. |
-| `%shpieces_parcours_<parcours>%` | Pièces ramassées en ce moment sur le total du parcours (`3/12`). |
 
 ## Configuration
 
@@ -123,16 +155,23 @@ Pour poser des pièces : `/shpieces show` d'abord, sinon l'admin ramasse chaque 
 plugins/SHPieces/
 ├── <a href="src/main/resources/config.yml">config.yml</a>
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>
-└── parcours.yml
+└── pieces.yml
 </pre>
 
-`config.yml` et `messages.yml` sont créés au premier démarrage avec des valeurs d'exemple. Une clé absente d'un fichier plus
-ancien que le jar prend la valeur du jar. `parcours.yml` est écrit par les commandes ; il se lit et se modifie à la main
-(un parcours : nom, monde, pièces ; une pièce : numéro, `x`, `y`, `z` des pieds d'un joueur qui la ramasse), puis
-`/shpieces reload`. Le numéro d'une pièce ne change jamais et n'est jamais redonné.
+`config.yml` et `messages.yml` sont créés au premier démarrage. Une clé absente d'un fichier plus ancien que le jar prend la
+valeur du jar. `pieces.yml` est écrit par l'éditeur ; il se lit et se modifie à la main (une pièce : `id`, `monde`, `x`, `y`,
+`z` des pieds d'un joueur qui la ramasse), puis `/shpieces reload`. Le numéro d'une pièce ne change jamais et n'est jamais
+redonné : `prochain-id` ne fait que monter, même si le fichier recule pendant que le serveur tourne.
+
+Au premier démarrage de la 2.0, si `pieces.yml` manque et que le `parcours.yml` de la 1.x est là, son `prochain-id` et ses
+pièces (chacune dans le monde de son parcours) sont repris, et il est gardé sous `parcours.yml.ancien`. Les meilleurs temps
+des parcours, gardés dans les données des joueurs, sont effacés à leur arrivée. Le `config.yml` et le `messages.yml` de la 1.x
+se lisent tels quels : leurs sections de parcours ne servent plus, les messages dont le sens a changé ont une clé neuve qui
+vient du jar.
 
 Le modèle d'une pièce est la liste `affichage.pieces` : un objet du jeu ou une tête à texture, sa taille, son décalage, son
-angle. Une pièce peut avoir deux displays, par exemple deux plaques de tête. Rien d'autre à toucher pour changer son allure.
+angle. Une pièce peut avoir deux displays, par exemple deux plaques de tête. Rien d'autre à toucher pour changer son allure ;
+la pièce fantôme de l'éditeur prend le même modèle.
 
 La taille est un nombre, ou `x`, `y`, `z` pour une échelle par axe (une plaque aplatie sur `z`). Les trois réglages sont ceux
 de la transformation du display, telle que le jeu l'applique à un point du modèle : il est mis à l'échelle (`taille`), tourné
@@ -144,7 +183,8 @@ de la transformation du display, telle que le jeu l'applique à un point du mod�
 | `angle` | La rotation gauche, en degrés : Rx(x) · Ry(y) · Rz(z), soit JOML `rotateXYZ`. Un point du modèle subit d'abord la rotation de `z`, puis celle de `y`, puis celle de `x`. La rotation droite reste nulle. |
 | `taille` | L'échelle, par axe, appliquée au modèle avant la rotation. |
 
-La réapparition fait grossir la pièce en multipliant chaque axe de la taille, et le décalage, par `retour.reapparition.taille-depart`.
+La réapparition, comme une pose de l'éditeur, fait grossir la pièce en multipliant chaque axe de la taille, et le décalage,
+par `retour.reapparition.taille-depart`.
 
 ## Compilation
 

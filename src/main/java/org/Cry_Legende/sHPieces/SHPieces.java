@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHPieces;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
@@ -15,19 +14,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Locale;
 
-/** Des pièces posées sur les chemins du spawn, que les joueurs ramassent en marchant dessus, affichées par paquets. */
+/** Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus, affichées par paquets. */
 public final class SHPieces extends JavaPlugin {
 
     private volatile Reglages reglages;
     private volatile Textes textes;
     private Moteur moteur;
+    private Atelier atelier;
+    private Ecriture ecriture;
     /** Pourquoi rien n'est affiché, quand le serveur n'expose pas ce qu'il faut ; null si tout va bien. */
     private String panne;
     private boolean vault;
@@ -43,17 +43,15 @@ public final class SHPieces extends JavaPlugin {
                     saveResource(fichier, false);
                 }
             }
-            if (!new File(getDataFolder(), "parcours.yml").exists()) {
-                ecrire(new Registre());
-            }
             reglages = lireReglages();
             textes = new Textes(lireTextes());
-            registre = Registre.lire(lire("parcours.yml"));
+            registre = chargerPieces();
         } catch (RuntimeException | IOException e) {
             getLogger().severe("Configuration invalide, SHPieces s'arrête : " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        ecriture = new Ecriture(new File(getDataFolder(), "pieces.yml").toPath());
         Commandes commandes = new Commandes(this);
         PluginCommand c = getCommand("shpieces");
         c.setExecutor(commandes);
@@ -71,13 +69,42 @@ public final class SHPieces extends JavaPlugin {
             getLogger().severe("Aucun affichage : " + panne + ". Le reste du serveur n'est pas touché.");
             return;
         }
+        Outil outil = new Outil(this);
+        atelier = new Atelier(this, moteur, outil);
+        moteur.atelier(atelier);
         getServer().getPluginManager().registerEvents(moteur, this);
+        getServer().getPluginManager().registerEvents(new Gardien(outil, moteur, atelier), this);
         moteur.demarrer(registre);
         Bukkit.getScheduler().runTaskTimer(this, moteur::avancer, 1L, 1L);
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             expansion = new Expansion(this);
             ((Expansion) expansion).register();
         }
+    }
+
+    /**
+     * pieces.yml, et au premier démarrage de cette version le parcours.yml de SHPieces 1 : son prochain-id et ses pièces
+     * sont repris, puis il est gardé sous parcours.yml.ancien. Sans l'un ni l'autre, pieces.yml naît vide.
+     */
+    private Registre chargerPieces() throws IOException {
+        File pieces = new File(getDataFolder(), "pieces.yml");
+        if (!pieces.exists()) {
+            File ancien = new File(getDataFolder(), "parcours.yml");
+            Registre r = ancien.exists() ? Registre.depuisParcours(lire("parcours.yml")) : new Registre();
+            Ecriture.ecrire(pieces.toPath(), r.ecrire());
+            if (ancien.exists()) {
+                Path garde = ancien.toPath().resolveSibling("parcours.yml.ancien");
+                try {
+                    Files.move(ancien.toPath(), garde, StandardCopyOption.REPLACE_EXISTING);
+                    getLogger().info("parcours.yml repris dans pieces.yml : " + r.nombre() + " pièce(s), prochain numéro " + r.prochain
+                            + ". L'ancien fichier est gardé sous parcours.yml.ancien.");
+                } catch (IOException e) {
+                    getLogger().warning("parcours.yml repris dans pieces.yml (" + r.nombre() + " pièce(s), prochain numéro " + r.prochain
+                            + ") mais n'a pas pu être renommé : " + e.getMessage());
+                }
+            }
+        }
+        return Registre.lire(lire("pieces.yml"));
     }
 
     /**
@@ -95,6 +122,7 @@ public final class SHPieces extends JavaPlugin {
         paquets.add(pont.rotation(a.id, (byte) 64));
         if (pont.montePuisTourne()) {
             paquets.add(pont.rotationHauteur(a.id, 100, (byte) 64));
+            paquets.add(pont.deplacement(a.id, -300, 20, 4000, (byte) 0));
         }
         pont.lot(paquets);
         a.objet().setItemStack(new org.bukkit.inventory.ItemStack(Material.DIRT));
@@ -105,22 +133,34 @@ public final class SHPieces extends JavaPlugin {
         pont.retrait(a.id);
     }
 
+    /**
+     * À l'arrêt, PlugMan compris : les pièces, leurs numéros, les textes de gain et les pièces fantômes sont retirés chez
+     * chaque joueur, l'outil des éditeurs disparaît, et ce qui attend d'être écrit l'est.
+     */
     @Override
     public void onDisable() {
         if (expansion != null) {
             ((Expansion) expansion).unregister();
         }
-        // les joueurs ne doivent garder aucune entité figée : tout est retiré chez eux avant l'arrêt
         if (moteur != null) {
             moteur.fermer();
+        }
+        if (atelier != null) {
+            atelier.fermer();
+        }
+        if (ecriture != null) {
+            ecriture.fermer();
         }
     }
 
     /**
-     * Recharge config.yml, messages.yml et parcours.yml ; un fichier illisible ne change rien et le message le nomme. Les
-     * fichiers sont lus tout de suite, les nouveaux réglages sont pris au prochain tick, sur le fil principal.
+     * Recharge config.yml, messages.yml et pieces.yml ; un fichier illisible ne change rien et le message le nomme. Ce qui
+     * attend d'être écrit l'est d'abord ; les nouveaux réglages sont pris sur le fil principal.
      */
     void recharger(CommandSender sender) {
+        if (ecriture != null) {
+            ecriture.attendre();
+        }
         Reglages r;
         Textes t;
         Registre registre;
@@ -129,8 +169,8 @@ public final class SHPieces extends JavaPlugin {
             r = lireReglages();
             fichier = "messages.yml";
             t = new Textes(lireTextes());
-            fichier = "parcours.yml";
-            registre = Registre.lire(lire("parcours.yml"));
+            fichier = "pieces.yml";
+            registre = Registre.lire(lire("pieces.yml"));
         } catch (RuntimeException e) {
             String message = String.valueOf(e.getMessage());
             int ligne = message.indexOf('\n');
@@ -160,10 +200,9 @@ public final class SHPieces extends JavaPlugin {
         // l'état du moteur ne se lit que sur le fil principal
         moteur.surFilPrincipal(() -> {
             Textes t = textes;
-            Registre registre = moteur.registre();
             int connectes = moteur.connectes();
-            t.envoyer(sender, "info", "parcours", Integer.toString(registre.parcours.size()), "pieces", Integer.toString(registre.pieces()),
-                    "suivis", Integer.toString(moteur.suivis()), "connectes", Integer.toString(connectes));
+            t.envoyer(sender, "etat", "pieces", Integer.toString(moteur.registre().nombre()), "suivis", Integer.toString(moteur.suivis()),
+                    "connectes", Integer.toString(connectes), "editeurs", Integer.toString(atelier.editeurs()));
             double[] cout = moteur.cout();
             t.envoyer(sender, "info-cout", "moyenne", String.format(Locale.FRENCH, "%.1f", cout[0]), "pire", String.format(Locale.FRENCH, "%.0f", cout[1]),
                     "par-joueur", connectes == 0 ? "0" : String.format(Locale.FRENCH, "%.2f", cout[0] / connectes));
@@ -181,46 +220,39 @@ public final class SHPieces extends JavaPlugin {
         }
     }
 
-    /** Écrit parcours.yml : à appeler après chaque changement fait par une commande. false, et le dit, si le fichier n'a pas pu être écrit. */
-    boolean enregistrer(CommandSender sender) {
-        try {
-            ecrire(moteur == null ? new Registre() : moteur.registre());
-            return true;
-        } catch (IOException e) {
-            textes.envoyer(sender, "ecriture-erreur", "erreur", String.valueOf(e.getMessage()));
-            return false;
+    /**
+     * Écrit pieces.yml, hors du fil principal : à appeler après chaque changement. Si le fichier n'a pas pu être écrit,
+     * « qui » l'apprend au tick suivant, et la console aussi.
+     */
+    void sauver(CommandSender qui) {
+        if (ecriture == null || moteur == null) {
+            return;
         }
-    }
-
-    /** Le fichier est écrit à côté puis mis en place d'un coup : une coupure ne laisse jamais un fichier à moitié écrit. */
-    private void ecrire(Registre registre) throws IOException {
-        Path dossier = getDataFolder().toPath();
-        Files.createDirectories(dossier);
-        Path cible = dossier.resolve("parcours.yml"), temporaire = dossier.resolve("parcours.yml.tmp");
-        Files.writeString(temporaire, registre.ecrire(), StandardCharsets.UTF_8);
-        try {
-            Files.move(temporaire, cible, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(temporaire, cible, StandardCopyOption.REPLACE_EXISTING);
-        }
+        Moteur m = moteur;
+        ecriture.demander(m.registre().ecrire(), e -> {
+            getLogger().warning("pieces.yml n'a pas pu être écrit : " + e.getMessage());
+            m.plusTard(() -> textes.envoyer(qui, "ecriture-pieces", "erreur", String.valueOf(e.getMessage())));
+        });
     }
 
     Moteur moteur() {
         return moteur;
     }
 
-    /** Position où se tient un admin : le centre du bloc, à la hauteur de ses pieds (au seizième de bloc près). */
-    static Location centre(Location l) {
-        return new Location(l.getWorld(), Math.floor(l.getX()) + 0.5, Math.round(l.getY() * 16) / 16.0, Math.floor(l.getZ()) + 0.5);
+    Atelier atelier() {
+        return atelier;
     }
 
     private Reglages lireReglages() {
         Reglages r = Reglages.lire(lire("config.yml"), defauts("config.yml"));
-        // ce que seul le serveur sait dire : un bloc qui n'existe pas en objet ne peut pas être montré
+        // ce que seul le serveur sait dire : un bloc qui n'existe pas en objet ne peut pas être montré ni tenu
         for (Reglages.Partie p : r.modele().parties()) {
             if (p.objet() != null && !p.objet().isItem()) {
                 throw new IllegalArgumentException("« affichage.pieces » : « " + p.objet() + " » n'est pas un objet que l'on peut tenir");
             }
+        }
+        if (!r.edition().outil().objet().isItem()) {
+            throw new IllegalArgumentException("« editeur.outil.objet » : « " + r.edition().outil().objet() + " » n'est pas un objet que l'on peut tenir");
         }
         return r;
     }

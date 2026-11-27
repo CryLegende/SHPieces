@@ -1,10 +1,13 @@
 package org.Cry_Legende.sHPieces;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -35,6 +38,19 @@ final class Textes {
         if (texte == null) {
             return "";
         }
+        return remplacer(texte, remplacements);
+    }
+
+    /** Une liste de lignes (le lore de l'outil), chacune avec ses remplacements. */
+    List<String> lignes(String cle, String... remplacements) {
+        List<String> out = new ArrayList<>();
+        for (String l : fichier.getStringList(cle)) {
+            out.add(remplacer(l, remplacements));
+        }
+        return out;
+    }
+
+    private static String remplacer(String texte, String... remplacements) {
         for (int i = 0; i + 1 < remplacements.length; i += 2) {
             texte = texte.replace("{" + remplacements[i] + "}", remplacements[i + 1]);
         }
@@ -45,6 +61,11 @@ final class Textes {
         return LEGACY.deserialize(texte);
     }
 
+    /** Le nom ou une ligne d'un objet : le jeu les écrit en italique si on ne dit rien. */
+    static Component objet(String texte) {
+        return LEGACY.deserialize(texte).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
+
     /** Un montant sans décimales quand il est rond (50), avec deux sinon (12,5). */
     static String montant(double v) {
         if (v == Math.rint(v) && Math.abs(v) < 1e15) {
@@ -53,12 +74,12 @@ final class Textes {
         return String.format(Locale.FRENCH, "%.2f", v);
     }
 
-    /** Une durée écrite avec les formats de messages.yml : 12,4 s, puis 1 min 05 s à partir d'une minute. */
-    String duree(long ms) {
-        if (ms < 60_000) {
-            return texte("temps.secondes", "s", String.format(Locale.FRENCH, "%.1f", ms / 1000.0));
+    /** Une coordonnée telle qu'on la lit : 12, 64,5 ou 64,94. */
+    static String coordonnee(double v) {
+        if (v == Math.rint(v)) {
+            return Long.toString((long) v);
         }
-        long s = Math.round(ms / 1000.0);
-        return texte("temps.minutes", "m", Long.toString(s / 60), "s", String.format(Locale.FRENCH, "%02d", s % 60));
+        String s = String.format(Locale.FRENCH, "%.2f", v);
+        return s.endsWith("0") ? s.substring(0, s.length() - 1) : s;
     }
 }

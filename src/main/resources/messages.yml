@@ -8,52 +8,56 @@
 # ============================================================================
 
 chat:
-  # Écrit à chaque pièce ramassée : vide, pour ne pas remplir le chat. {argent} gain · {serie} rang dans la série · {parcours} nom du parcours
+  # Écrit à chaque pièce ramassée : vide, pour ne pas remplir le chat. {argent} gain · {serie} rang dans la série
   piece: ""
-  # {parcours} nom du parcours · {temps} durée · {ancien} ancien record
-  parcours-termine: "&7&l« &a&lSH &8&l» &7Parcours &a{parcours} &7terminé en &a{temps}&7."
-  parcours-record: "&7&l« &a&lSH &8&l» &7Parcours &a{parcours} &7terminé en &a{temps}&7, c'est un &anouveau record&7."
 
   # {sous-commandes} celles que l'émetteur peut utiliser, séparées par |
   usage: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces <{sous-commandes}>&7."
-  usage-trail: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces trail <create|delete|list>&7."
-  usage-trail-create: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces trail create <id> <nom>&7."
-  usage-trail-delete: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces trail delete <id>&7."
-  usage-add: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces add <parcours>&7."
-  usage-tp: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces tp <parcours> [numéro]&7."
+  usage-tp-piece: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces tp <numéro>&7."
+  usage-remove: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces remove <numéro>&7."
   usage-reset: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces reset <joueur>&7."
   permission: "&7&l« &c&lSH &8&l» &7Tu n'as pas le droit d'utiliser cette commande."
   joueur-seulement: "&7&l« &c&lSH &8&l» &7Cette commande se fait &cen jeu&7."
 
-  # {id} identifiant · {nom} nom affiché · {monde} monde
-  parcours-cree: "&7&l« &a&lSH &8&l» &7Parcours &a{nom} &7créé dans le monde &a{monde}&7, ajoute des pièces avec &e/shpieces add {id}&7."
-  parcours-existe: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7existe déjà."
-  parcours-identifiant: "&7&l« &c&lSH &8&l» &7Identifiant &c{id} &7refusé, il faut des lettres minuscules, des chiffres, des tirets ou des soulignés (32 au plus)."
-  parcours-inconnu: "&7&l« &c&lSH &8&l» &7Il n'y a pas de parcours &c{id}&7."
-  parcours-supprime: "&7&l« &a&lSH &8&l» &7Parcours &a{nom} &7supprimé avec ses &a{pieces} &7pièce(s)."
-  # {n} nombre de parcours
-  parcours-liste-entete: "&7&l« &e&lSH &8&l» &7Il y a &e{n} &7parcours."
-  parcours-liste-ligne: "&8  - &e{id} &7{nom}, &e{pieces} &7pièce(s) dans le monde &e{monde}"
+  # Le mode édition
+  editeur-actif: "&7&l« &a&lSH &8&l» &7Mode édition &aactivé&7, tu vois toutes les pièces et leur numéro. &aClic droit &7sur un bloc pose une pièce, &aclic gauche &7retire celle que tu vises, &a/shpieces undo &7défait le dernier geste."
+  editeur-coupe: "&7&l« &e&lSH &8&l» &7Mode édition &ecoupé&7, l'outil a disparu."
+  # Le mode s'arrête seul : changement de monde ou mort
+  editeur-fin: "&7&l« &e&lSH &8&l» &7Le mode édition s'est &earrêté&7, refais &e/shpieces editor &7pour reprendre."
+  editeur-plein: "&7&l« &c&lSH &8&l» &7Ton inventaire est &cplein&7, fais de la place pour l'outil."
 
-  # {numero} numéro de la pièce · {id} parcours · {total} pièces du parcours
-  piece-ajoutee: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7ajoutée au parcours &a{id}&7, qui en compte maintenant &a{total}&7."
-  piece-monde: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7est dans le monde &c{monde}&7, pas ici."
-  piece-existe: "&7&l« &6&lSH &8&l» &7Il y a déjà la pièce &6#{numero} &7ici, dans le parcours &6{id}&7."
-  piece-retiree: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7retirée du parcours &a{id}&7, qui en compte maintenant &a{total}&7."
-  # {distance} rayon de recherche
-  piece-aucune: "&7&l« &c&lSH &8&l» &7Aucune pièce à moins de &c{distance} &7blocs."
-  piece-inconnue: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7n'a pas de pièce &c#{numero}&7."
-  parcours-vide: "&7&l« &c&lSH &8&l» &7Le parcours &c{id} &7n'a aucune pièce."
-  tp-ok: "&7&l« &a&lSH &8&l» &7Te voilà sur la pièce &a#{numero} &7du parcours &a{id}&7."
-  apercu-actif: "&7&l« &a&lSH &8&l» &7Tu vois toutes les pièces avec leur numéro et tu ne les ramasses pas, &e/shpieces show &7pour revenir."
-  apercu-coupe: "&7&l« &e&lSH &8&l» &7Tu vois de nouveau les pièces comme les joueurs et tu les ramasses."
+  # Pose refusée. {distance} portée de l'outil · {numero} la pièce trop proche · {ecart} l'écart demandé entre deux pièces
+  pose-rien: "&7&l« &c&lSH &8&l» &7Aucun bloc visé à moins de &c{distance} &7blocs."
+  pose-sol: "&7&l« &c&lSH &8&l» &7Il n'y a &cpas de sol &7sous cette place."
+  pose-place: "&7&l« &c&lSH &8&l» &7Un joueur ne &ctient pas &7à cette place."
+  pose-proche: "&7&l« &c&lSH &8&l» &7La pièce &c#{numero} &7est à moins de &c{ecart} &7bloc."
+  retrait-rien: "&7&l« &c&lSH &8&l» &7Aucune pièce visée."
+
+  # /shpieces undo. {numero} la pièce · {autre} celle qui est trop près · {ecart} l'écart demandé entre deux pièces
+  annule-pose: "&7&l« &a&lSH &8&l» &7Pose de la pièce &a#{numero} &7défaite."
+  annule-retrait: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7remise à sa place."
+  annule-vide: "&7&l« &e&lSH &8&l» &7Il n'y a &erien à défaire&7."
+  annule-disparue: "&7&l« &6&lSH &8&l» &7La pièce &6#{numero} &7a changé depuis, rien n'est défait."
+  annule-occupe: "&7&l« &6&lSH &8&l» &7La pièce &6#{numero} &7ne peut pas revenir, la pièce &6#{autre} &7est à moins de &6{ecart} &7bloc."
+
+  # {numero} numéro de la pièce · {pieces} pièces en jeu · {monde} monde
+  retrait-ok: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7retirée, il en reste &a{pieces}&7."
+  numero-inconnu: "&7&l« &c&lSH &8&l» &7Il n'y a pas de pièce &c#{numero}&7."
+  tp-piece: "&7&l« &a&lSH &8&l» &7Te voilà sur la pièce &a#{numero}&7."
+  tp-monde: "&7&l« &c&lSH &8&l» &7Le monde &c{monde} &7de la pièce &c#{numero} &7n'est pas chargé."
+
+  # /shpieces list. {pieces} nombre de pièces · {monde} · {numero} · {distance} en blocs · {x} {y} {z} la place
+  liste-entete: "&7&l« &e&lSH &8&l» &7Il y a &e{pieces} &7pièce(s)."
+  liste-monde-ligne: "&8  - &e{pieces} &7dans le monde &e{monde}"
+  liste-proches: "&7&l« &e&lSH &8&l» &7Les plus proches de toi, un clic pour y aller."
+  liste-ligne: "&8  - &e#{numero} &7à &e{distance} &7bloc(s), en &e{x} {y} {z}"
 
   # {joueur} nom du joueur
   reset-ok: "&7&l« &a&lSH &8&l» &7Les pièces de &a{joueur} &7lui sont toutes revenues."
   joueur-inconnu: "&7&l« &c&lSH &8&l» &7Je ne connais pas le joueur &c{joueur}&7."
 
-  # {parcours} parcours · {pieces} pièces en jeu · {suivis} joueurs suivis · {connectes} joueurs connectés
-  info: "&7&l« &e&lSH &8&l» &e{parcours} &7parcours, &e{pieces} &7pièces, &e{suivis} &7joueurs suivis dont &e{connectes} &7connectés."
+  # {pieces} pièces en jeu · {suivis} joueurs suivis · {connectes} joueurs connectés · {editeurs} en mode édition
+  etat: "&7&l« &e&lSH &8&l» &e{pieces} &7pièces, &e{suivis} &7joueurs suivis dont &e{connectes} &7connectés, &e{editeurs} &7en mode édition."
   # {moyenne} {pire} : microsecondes par tick sur la dernière minute (un tick dure 50 000 microsecondes) · {par-joueur} la moyenne divisée par les joueurs connectés
   info-cout: "&7&l« &e&lSH &8&l» &7Le plugin prend &e{moyenne} µs &7par tick en moyenne et &e{pire} µs &7au pire, soit &e{par-joueur} µs &7par joueur connecté."
   # Les mêmes mesures pour les seuls ticks où un pas de rotation part vers tous les joueurs : {moyenne} {pire} en microsecondes
@@ -66,30 +70,35 @@ chat:
   reload-ok: "&7&l« &a&lSH &8&l» &7Configuration &arechargée&7."
   # {fichier} le fichier en cause · {erreur} la ligne ou la clé fautive
   reload-erreur: "&7&l« &c&lSH &8&l» &7Rien n'a changé, le fichier &c{fichier} &7pose problème, {erreur}"
-  ecriture-erreur: "&7&l« &c&lSH &8&l» &7Le changement est pris en compte mais &cparcours.yml &7n'a pas pu être écrit, {erreur}"
+  ecriture-pieces: "&7&l« &c&lSH &8&l» &7Le changement est pris en compte mais &cpieces.yml &7n'a pas pu être écrit, {erreur}"
 
 # Texte qui monte au ramassage. {argent} : le gain · {serie} : le rang dans la série
 flottant:
-  texte: "&e+{argent}"
+  texte: "&a+{argent} SHCoins"
   # Dès la deuxième pièce d'une série
-  texte-serie: "&e+{argent} &6×{serie}"
+  texte-serie: "&a+{argent} SHCoins &2×{serie}"
 
-# Barre d'action (retour.barre-d-action) : {argent} · {serie}
+# Barre d'action (retour.barre-d-action de config.yml) : {argent} · {serie}
 barre:
-  texte: "&e+{argent} SHCoins"
+  texte: "&a+{argent} SHCoins &7(/money)"
 
-# Mode show : texte au-dessus de chaque pièce. {numero} · {parcours} nom du parcours
-apercu:
-  etiquette: "&e#{numero} &7{parcours}"
+# Le mode édition
+editeur:
+  # La barre d'action tant que l'éditeur tient l'outil. {pieces} pièces en jeu
+  barre: "&aClic droit &7pose une pièce, &aclic gauche &7retire la pièce visée, &a{pieces} &7pièces"
+  # Juste après une pose ou un retrait. {numero} la pièce · {pieces} pièces en jeu
+  barre-pose: "&aPièce #{numero} posée&7, &a{pieces} &7pièces"
+  barre-retrait: "&ePièce #{numero} retirée&7, &e{pieces} &7pièces"
+  # Au-dessus de chaque pièce. {numero}
+  numero: "&e#{numero}"
+  # L'outil : son nom et ses lignes
+  outil:
+    nom: "&6Outil des pièces"
+    lore:
+      - "&7Clic droit sur un bloc, une pièce y est posée"
+      - "&7Clic gauche, la pièce visée est retirée"
+      - "&e/shpieces undo &7défait le dernier geste"
 
-# Durées écrites dans les messages
-temps:
-  # {s} secondes avec une décimale
-  secondes: "{s} s"
-  # {m} minutes · {s} secondes sur deux chiffres
-  minutes: "{m} min {s} s"
-
-# Valeurs de PlaceholderAPI
-placeholders:
-  # Meilleur temps d'un parcours que le joueur n'a jamais terminé
-  aucun-record: "-"
+# /shpieces list : ce qui s'affiche en passant sur une ligne. {numero}
+liste:
+  survol: "&7Aller à la pièce &e#{numero}"

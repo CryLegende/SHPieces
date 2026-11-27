@@ -57,9 +57,7 @@ final class Fabrique {
             d.setItemDisplayTransform(p.contexte());
             d.setBrightness(new Display.Brightness(m.luminositeBloc(), m.luminositeCiel()));
             d.setGlowing(false);
-            if (m.distance() + m.marge() > 60) {
-                d.setViewRange((float) ((m.distance() + m.marge()) / 60.0));
-            }
+            portee(d);
             if (pas.actif()) {
                 d.setTeleportDuration(pas.duree);
             }
@@ -84,22 +82,66 @@ final class Fabrique {
         return parties;
     }
 
-    /** Le numéro d'une pièce, écrit au-dessus d'elle. */
+    /**
+     * Le jeu ne dessine un display qu'à view_range × 64 blocs : la pièce que l'éditeur voit de loin doit y tenir. Seul le
+     * plugin décide ensuite qui la reçoit.
+     */
+    private void portee(Display d) {
+        double loin = Math.max(reglages.modele().distance(), reglages.edition().distance()) + reglages.modele().marge();
+        if (loin > 60) {
+            d.setViewRange((float) (loin / 60.0));
+        }
+    }
+
+    /** Le numéro d'une pièce, écrit au-dessus d'elle pour un éditeur, visible au travers des blocs. */
     Etiquette etiquette(Piece piece, World monde, Textes textes) {
         Reglages.Modele m = reglages.modele();
-        double cy = piece.y + m.hauteur() + reglages.apercu().hauteur();
+        Reglages.Numero n = reglages.edition().numero();
+        double cy = piece.y + m.hauteur() + n.hauteur();
         Affichage a = Affichage.texte(pont, monde, piece.x, cy, piece.z);
         TextDisplay t = a.texte();
-        t.text(Textes.composant(textes.texte("apercu.etiquette", "numero", Integer.toString(piece.id), "parcours", piece.parcours.nom)));
+        t.text(Textes.composant(textes.texte("editeur.numero", "numero", Integer.toString(piece.id))));
         t.setBillboard(Display.Billboard.VERTICAL);
         t.setBrightness(new Display.Brightness(15, 15));
         t.setSeeThrough(true);
         t.setShadowed(true);
         t.setDefaultBackground(false);
         t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-        float taille = reglages.apercu().taille();
+        portee(t);
+        float taille = n.taille();
         t.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(taille, taille, taille), new Quaternionf()));
         return new Etiquette(a, a.ajout(piece.x, cy, piece.z, 0f), a.donnees());
+    }
+
+    /**
+     * La pièce fantôme d'un éditeur : les mêmes displays qu'une pièce, immobiles, sans croissance, avec le contour lumineux
+     * de editeur.apercu. Ses paquets d'apparition sont faits à chaque place, ses données une fois.
+     */
+    Fantome fantome(World monde) {
+        Reglages.Modele m = reglages.modele();
+        Reglages.Apercu ap = reglages.edition().apercu();
+        int n = m.parties().size();
+        Affichage[] affichages = new Affichage[n];
+        Object[] donnees = new Object[n], objetsDonnees = new Object[n];
+        for (int i = 0; i < n; i++) {
+            Reglages.Partie p = m.parties().get(i);
+            Affichage a = Affichage.objet(pont, monde, 0, 0, 0);
+            ItemDisplay d = a.objet();
+            d.setItemStack(objets.get(i));
+            d.setItemDisplayTransform(p.contexte());
+            d.setBrightness(new Display.Brightness(m.luminositeBloc(), m.luminositeCiel()));
+            d.setGlowing(ap.lueur());
+            if (ap.lueur()) {
+                d.setGlowColorOverride(ap.couleur());
+            }
+            portee(d);
+            d.setTransformation(pose(p, 1f));
+            List<?>[] pleines = pont.separer(pont.valeurs(a.handle));
+            objetsDonnees[i] = pleines[1].isEmpty() ? null : pont.donnees(a.id, pleines[1]);
+            donnees[i] = pleines[0].isEmpty() ? null : pont.donnees(a.id, pleines[0]);
+            affichages[i] = a;
+        }
+        return new Fantome(pont, affichages, donnees, objetsDonnees);
     }
 
     /**

@@ -3,7 +3,7 @@ version: '${project.version}'
 main: org.Cry_Legende.sHPieces.SHPieces
 api-version: '1.21'
 author: Cry_Legende
-description: Des pièces posées sur les chemins du spawn, que les joueurs ramassent en marchant dessus, affichées par paquets.
+description: Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus, affichées par paquets, posées avec un éditeur en jeu.
 softdepend:
   - Vault
   - PlaceholderAPI
@@ -11,7 +11,7 @@ softdepend:
 commands:
   shpieces:
     description: Administration de SHPieces.
-    usage: /<command> <trail|add|remove|show|tp|reset|info|reload>
+    usage: /<command> <editor|undo|tp|remove|list|reset|info|reload>
 
 permissions:
   shpieces.ramasser:
@@ -21,28 +21,28 @@ permissions:
     description: Toutes les sous-commandes de /shpieces.
     default: op
     children:
-      shpieces.admin.trail: true
-      shpieces.admin.add: true
-      shpieces.admin.remove: true
-      shpieces.admin.show: true
+      shpieces.admin.editor: true
+      shpieces.admin.undo: true
       shpieces.admin.tp: true
+      shpieces.admin.remove: true
+      shpieces.admin.list: true
       shpieces.admin.reset: true
       shpieces.admin.info: true
       shpieces.admin.reload: true
-  shpieces.admin.trail:
-    description: Créer, supprimer et lister les parcours.
+  shpieces.admin.editor:
+    description: Le mode édition, pour poser et retirer les pièces avec l'outil.
     default: op
-  shpieces.admin.add:
-    description: Ajouter une pièce à un parcours.
-    default: op
-  shpieces.admin.remove:
-    description: Retirer la pièce la plus proche.
-    default: op
-  shpieces.admin.show:
-    description: Voir toutes les pièces avec leur numéro, sans les ramasser.
+  shpieces.admin.undo:
+    description: Défaire sa dernière pose ou son dernier retrait.
     default: op
   shpieces.admin.tp:
-    description: Se téléporter à une pièce d'un parcours.
+    description: Se téléporter à une pièce.
+    default: op
+  shpieces.admin.remove:
+    description: Retirer une pièce par son numéro.
+    default: op
+  shpieces.admin.list:
+    description: Le nombre de pièces et les plus proches.
     default: op
   shpieces.admin.reset:
     description: Remettre toutes les pièces d'un joueur.
@@ -51,5 +51,5 @@ permissions:
     description: Voir l'état et le temps pris par le plugin.
     default: op
   shpieces.admin.reload:
-    description: Recharger config.yml, messages.yml et parcours.yml.
+    description: Recharger config.yml, messages.yml et pieces.yml.
     default: op

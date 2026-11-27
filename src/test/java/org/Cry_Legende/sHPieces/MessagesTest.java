@@ -15,8 +15,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** messages.yml suit le format de la maison, et le code ne lit que des clés qui existent. */
@@ -44,34 +44,59 @@ class MessagesTest {
                 assertTrue(PREFIXE.matcher(texte).matches(), "chat." + cle + " : " + texte);
             }
         }
-        assertTrue(n > 20);
+        assertTrue(n > 30);
     }
 
     /** La couleur du préfixe est celle du type du message : &a succès, &e information, &6 avertissement, &c erreur. */
     @Test
     void couleurDuTypeDansLePrefixe() {
         YamlConfiguration m = jar();
-        for (String cle : List.of("parcours-termine", "parcours-record", "parcours-cree", "piece-ajoutee", "piece-retiree", "reload-ok", "reset-ok", "tp-ok", "apercu-actif")) {
+        for (String cle : List.of("editeur-actif", "annule-pose", "annule-retrait", "retrait-ok", "reload-ok", "reset-ok", "tp-piece")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &a&lSH"), cle);
         }
-        for (String cle : List.of("usage", "usage-trail", "info", "info-cout", "info-pas", "parcours-liste-entete", "apercu-coupe")) {
+        for (String cle : List.of("usage", "usage-tp-piece", "etat", "info-cout", "info-pas", "liste-entete", "liste-proches", "editeur-coupe",
+                "editeur-fin", "annule-vide")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &e&lSH"), cle);
         }
-        for (String cle : List.of("piece-existe", "info-erreurs")) {
+        for (String cle : List.of("annule-disparue", "annule-occupe", "info-erreurs")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &6&lSH"), cle);
         }
-        for (String cle : List.of("joueur-seulement", "parcours-existe", "parcours-inconnu", "piece-aucune", "reload-erreur", "joueur-inconnu", "info-arrete")) {
+        for (String cle : List.of("joueur-seulement", "editeur-plein", "pose-rien", "pose-sol", "pose-place", "pose-proche", "retrait-rien",
+                "numero-inconnu", "tp-monde", "reload-erreur", "joueur-inconnu", "info-arrete", "ecriture-pieces", "permission")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &c&lSH"), cle);
         }
+    }
+
+    /** Les textes du gain suivent la charte des gains de monnaie du serveur. */
+    @Test
+    void gainsALaCharte() {
+        YamlConfiguration m = jar();
+        assertEquals("&a+{argent} SHCoins", m.getString("flottant.texte"));
+        assertEquals("&a+{argent} SHCoins &2×{serie}", m.getString("flottant.texte-serie"));
+        assertEquals("&a+{argent} SHCoins &7(/money)", m.getString("barre.texte"));
     }
 
     @Test
     void jamaisUnLibelleDeuxPointsValeur() {
         YamlConfiguration m = jar();
         for (String cle : m.getKeys(true)) {
-            String texte = m.getString(cle);
-            if (m.isString(cle) && !cle.startsWith("placeholders")) {
-                assertFalse(LIBELLE.matcher(texte).find(), cle + " : " + texte);
+            if (m.isString(cle)) {
+                assertFalse(LIBELLE.matcher(m.getString(cle)).find(), cle + " : " + m.getString(cle));
+            }
+        }
+        for (String ligne : m.getStringList("editeur.outil.lore")) {
+            assertFalse(LIBELLE.matcher(ligne).find(), ligne);
+        }
+    }
+
+    /** Plus rien des parcours : ni message, ni placeholder de record. */
+    @Test
+    void plusAucunParcours() {
+        YamlConfiguration m = jar();
+        for (String cle : m.getKeys(true)) {
+            assertFalse(cle.contains("parcours") || cle.contains("record") || cle.startsWith("temps") || cle.startsWith("placeholders"), cle);
+            if (m.isString(cle)) {
+                assertFalse(m.getString(cle).toLowerCase().contains("parcours"), cle);
             }
         }
     }
@@ -79,9 +104,11 @@ class MessagesTest {
     @Test
     void chaqueCleLueParLeCodeExiste() throws IOException {
         YamlConfiguration m = jar();
-        Pattern envoyer = Pattern.compile("envoyer\\([^\"\\n]*\"([a-z0-9-]+)\"");
-        Pattern texte = Pattern.compile("texte\\(\"([a-z0-9.-]+)\"");
-        Pattern ternaire = Pattern.compile("\"(parcours-record|parcours-termine|apercu-actif|apercu-coupe)\"");
+        // la clé est le deuxième argument, écrite telle quelle
+        Pattern envoyer = Pattern.compile("envoyer\\(\\s*[^,\"\\n]+,\\s*\"([a-z0-9-]+)\"");
+        Pattern texte = Pattern.compile("(?:texte|lignes)\\(\"([a-z0-9.-]+)\"");
+        // les clés passées d'une méthode à l'autre : un refus, un usage, une fin de mode, un texte de barre
+        Pattern indirect = Pattern.compile("\"((?:pose|retrait|editeur|usage)-[a-z-]+|editeur\\.barre(?:-[a-z]+)?)\"");
         Set<String> lues = new HashSet<>();
         try (Stream<Path> fichiers = Files.walk(Path.of("src/main/java"))) {
             // Reglages lit config.yml avec la même méthode : seul le reste lit messages.yml
@@ -93,23 +120,63 @@ class MessagesTest {
                 for (Matcher x = texte.matcher(source); x.find(); ) {
                     lues.add(x.group(1));
                 }
-                if (f.getFileName().toString().equals("Moteur.java") || f.getFileName().toString().equals("Commandes.java")) {
-                    for (Matcher x = ternaire.matcher(source); x.find(); ) {
-                        lues.add("chat." + x.group(1));
-                    }
+                for (Matcher x = indirect.matcher(source); x.find(); ) {
+                    lues.add(x.group(1).contains(".") ? x.group(1) : "chat." + x.group(1));
                 }
             }
         }
-        assertTrue(lues.size() > 25, lues.toString());
+        assertTrue(lues.size() > 35, lues.toString());
         for (String cle : lues) {
-            assertNotNull(m.getString(cle), "le code lit « " + cle + " », absent de messages.yml");
+            assertTrue(m.contains(cle), "le code lit « " + cle + " », absent de messages.yml");
         }
-        // et l'inverse : rien d'inutile dans messages.yml, hors ce que le code compose lui-même
-        List<String> composes = List.of("chat.piece", "temps.minutes", "temps.secondes");
+        // et l'inverse : rien d'inutile dans messages.yml
         for (String cle : m.getKeys(true)) {
-            if (m.isString(cle) && !lues.contains(cle) && !composes.contains(cle) && !cle.equals("placeholders.aucun-record")) {
+            if ((m.isString(cle) || m.isList(cle)) && !lues.contains(cle)) {
                 assertTrue(false, "messages.yml a « " + cle + " », que le code ne lit pas");
             }
+        }
+    }
+
+    private static final Pattern REMPLACEMENT = Pattern.compile("\\{([a-z-]+)}");
+
+    private static Set<String> remplacements(String texte) {
+        Set<String> out = new HashSet<>();
+        for (Matcher x = REMPLACEMENT.matcher(texte); x.find(); ) {
+            out.add(x.group(1));
+        }
+        return out;
+    }
+
+    /**
+     * Le messages.yml d'Opale, celui de la 1.2, reste en place quand le jar change : chaque texte qu'il donne encore à la 2.0
+     * ne demande que des remplacements que la 2.0 fait. Les messages dont le sens a changé ont une clé neuve, que le fichier
+     * d'Opale ne connaît pas : ils viennent du jar.
+     */
+    @Test
+    void leFichierDOpaleDeLaVersionUnResteJuste() {
+        YamlConfiguration jar = jar();
+        YamlConfiguration opale = YamlConfiguration.loadConfiguration(new InputStreamReader(
+                MessagesTest.class.getResourceAsStream("/messages-1.2-opale.yml"), StandardCharsets.UTF_8));
+        opale.setDefaults(jar);
+        int gardes = 0;
+        for (String cle : jar.getKeys(true)) {
+            if (!jar.isString(cle) || !opale.isSet(cle)) {
+                continue;
+            }
+            gardes++;
+            Set<String> faits = remplacements(jar.getString(cle));
+            for (String r : remplacements(opale.getString(cle))) {
+                assertTrue(faits.contains(r), cle + " : le texte d'Opale demande {" + r + "}, que la 2.0 ne remplace pas");
+            }
+        }
+        assertTrue(gardes > 10, String.valueOf(gardes));
+        // les gains d'Opale sont ceux de la charte, la 2.0 les garde
+        assertEquals("&a+{argent} SHCoins &2×{serie}", opale.getString("flottant.texte-serie"));
+        // et l'état, l'usage du tp, la téléportation et le retrait par numéro viennent du jar
+        for (String cle : List.of("chat.etat", "chat.usage-tp-piece", "chat.tp-piece", "chat.retrait-ok", "chat.numero-inconnu",
+                "chat.ecriture-pieces", "editeur.numero", "editeur.barre")) {
+            assertFalse(opale.isSet(cle), cle);
+            assertEquals(jar.getString(cle), opale.getString(cle), cle);
         }
     }
 }

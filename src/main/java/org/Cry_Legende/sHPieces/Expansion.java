@@ -6,8 +6,8 @@ import org.bukkit.OfflinePlayer;
 import java.util.Locale;
 
 /**
- * Les placeholders de SHPieces : %shpieces_total%, %shpieces_serie%, %shpieces_record_&lt;parcours&gt;% et
- * %shpieces_parcours_&lt;parcours&gt;%. Lus depuis n'importe quel fil : tout ce qu'ils lisent est volatil ou concurrent.
+ * Les placeholders de SHPieces : %shpieces_total% et %shpieces_serie%. Lus depuis n'importe quel fil : tout ce qu'ils lisent
+ * est volatil ou concurrent.
  */
 final class Expansion extends PlaceholderExpansion {
 
@@ -51,22 +51,6 @@ final class Expansion extends PlaceholderExpansion {
         if (p.equals("serie")) {
             long delai = Math.round(plugin.reglages().suite().delai() * 1000);
             return etat == null ? "0" : Integer.toString(etat.serie(System.nanoTime() / 1_000_000L, delai));
-        }
-        if (p.startsWith("record_")) {
-            String parcours = p.substring("record_".length());
-            if (moteur.carte().parcours.get(parcours) == null) {
-                return null;
-            }
-            Long ms = etat == null ? null : etat.records.get(parcours);
-            return ms == null ? plugin.textes().texte("placeholders.aucun-record") : plugin.textes().duree(ms);
-        }
-        if (p.startsWith("parcours_")) {
-            String parcours = p.substring("parcours_".length());
-            Carte.Info info = moteur.carte().parcours.get(parcours);
-            if (info == null) {
-                return null;
-            }
-            return (etat == null ? 0 : etat.compte(parcours)) + "/" + info.pieces();
         }
         return null;
     }

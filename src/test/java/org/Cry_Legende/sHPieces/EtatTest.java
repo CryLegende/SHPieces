@@ -15,31 +15,36 @@ class EtatTest {
         return new Etat(UUID.randomUUID());
     }
 
+    private static Carte carte(int... numeros) {
+        Registre r = new Registre();
+        for (int n : numeros) {
+            r.remettre(n, "world", n, 65, 0);
+        }
+        return Carte.construire(r);
+    }
+
     @Test
     void rienAvantLeMoment() {
         Etat e = etat();
-        e.ajouter(5, "bassin", 1_000, 301_000);
+        e.ajouter(5, 301_000);
         assertTrue(e.collectees.get(5));
-        assertEquals(1, e.compte("bassin"));
         assertEquals(301_000, e.prochainRetour());
         assertEquals(0, e.retours(300_999));
         assertTrue(e.collectees.get(5));
         assertEquals(1, e.retours(301_000));
         assertEquals(5, e.revenues[0]);
         assertFalse(e.collectees.get(5));
-        assertEquals(0, e.compte("bassin"));
         assertEquals(Long.MAX_VALUE, e.prochainRetour());
     }
 
     /** Les pièces reviennent chacune à son heure, dans l'ordre où elles ont été prises. */
     @Test
-    void chaquePieceARevientALaSienne() {
+    void chaquePieceRevientALaSienne() {
         Etat e = etat();
         for (int i = 0; i < 40; i++) {
-            e.ajouter(100 + i, i % 2 == 0 ? "a" : "b", i * 1000L, i * 1000L + 300_000);
+            e.ajouter(100 + i, i * 1000L + 300_000);
         }
-        assertEquals(20, e.compte("a"));
-        assertEquals(20, e.compte("b"));
+        assertEquals(40, e.ramassees());
         assertEquals(300_000, e.prochainRetour());
         assertEquals(3, e.retours(302_500));
         assertEquals(100, e.revenues[0]);
@@ -56,40 +61,29 @@ class EtatTest {
     @Test
     void unePieceDejaRamasseeNeCompteQuUneFois() {
         Etat e = etat();
-        e.ajouter(1, "a", 0, 1000);
-        e.ajouter(1, "a", 500, 1500);
+        e.ajouter(1, 1000);
+        e.ajouter(1, 1500);
         assertEquals(1, e.ramassees());
-        assertEquals(1, e.compte("a"));
         assertEquals(1000, e.prochainRetour());
     }
 
     @Test
-    void debutDuTourEstLaPlusAncienne() {
+    void oublierRemetToutEtLaSerieMaisPasLeTotal() {
         Etat e = etat();
-        e.ajouter(1, "a", 5_000, 305_000);
-        e.ajouter(2, "b", 1_000, 301_000);
-        e.ajouter(3, "a", 9_000, 309_000);
-        assertEquals(5_000, e.debut("a"));
-        assertEquals(1_000, e.debut("b"));
-        assertEquals(Long.MAX_VALUE, e.debut("c"));
-    }
-
-    @Test
-    void oublierRemetToutEtLaSerie() {
-        Etat e = etat();
-        e.ajouter(1, "a", 0, 1000);
+        e.ajouter(1, 1000);
+        e.total = 12;
         e.rang = 4;
         e.dernierMs = 500;
         e.oublier();
         assertEquals(0, e.ramassees());
         assertFalse(e.collectees.get(1));
-        assertEquals(0, e.compte("a"));
         assertEquals(0, e.rang);
         assertEquals(Serie.AUCUN, e.dernierMs);
         assertEquals(0, e.serie(10, 3000));
+        assertEquals(12, e.total, "reset ne remet pas le total à zéro");
         // reprend normalement ensuite
-        e.ajouter(1, "a", 0, 1000);
-        assertEquals(1, e.compte("a"));
+        e.ajouter(1, 1000);
+        assertTrue(e.collectees.get(1));
     }
 
     @Test
@@ -102,14 +96,24 @@ class EtatTest {
         assertEquals(0, e.serie(4500, 3000));
     }
 
+    /** Une pièce retirée par un admin sort de l'état de chacun ; les autres restent, avec leur heure de retour. */
     @Test
-    void pieceRetireeParUnAdmin() {
+    void pieceRetireeOublieeDeLEtat() {
         Etat e = etat();
-        e.ajouter(1, "a", 0, 1000);
-        e.ajouter(2, "a", 0, 2000);
+        e.ajouter(1, 1000);
+        e.ajouter(2, 2000);
+        e.ajouter(3, 3000);
+        e.reconcilier(carte(1, 3));
+        assertEquals(2, e.ramassees());
+        assertTrue(e.collectees.get(1));
+        assertFalse(e.collectees.get(2));
+        assertTrue(e.collectees.get(3));
+        assertEquals(1000, e.prochainRetour());
+        assertEquals(1, e.retours(1000));
+        assertEquals(1, e.revenues[0]);
         e.reconcilier(Carte.VIDE);
         assertEquals(0, e.ramassees());
-        assertFalse(e.collectees.get(1));
-        assertEquals(0, e.compte("a"));
+        assertFalse(e.collectees.get(3));
+        assertEquals(Long.MAX_VALUE, e.prochainRetour());
     }
 }
