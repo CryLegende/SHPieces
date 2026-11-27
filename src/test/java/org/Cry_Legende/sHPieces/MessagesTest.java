@@ -82,9 +82,9 @@ class MessagesTest {
     @Test
     void gainsEmeraude() {
         YamlConfiguration m = jar();
-        assertEquals("&2+{argent} SHCoins ✦", m.getString("flottant.texte-emeraude"));
-        assertEquals("&2+{argent} SHCoins ✦ &a×{serie}", m.getString("flottant.texte-serie-emeraude"));
-        assertEquals("&2+{argent} SHCoins ✦ &7(/money)", m.getString("barre.texte-emeraude"));
+        assertEquals("&a+{argent} SHCoins &#3FDF7C✦", m.getString("flottant.texte-emeraude"));
+        assertEquals("&a+{argent} SHCoins &#3FDF7C✦ &2×{serie}", m.getString("flottant.texte-serie-emeraude"));
+        assertEquals("&a+{argent} SHCoins &#3FDF7C✦ &7(/money)", m.getString("barre.texte-emeraude"));
         assertTrue(m.isString("chat.piece-emeraude"));
         assertEquals("", m.getString("chat.piece-emeraude"));
         for (String cle : List.of("flottant.texte", "flottant.texte-serie", "barre.texte", "chat.piece")) {
