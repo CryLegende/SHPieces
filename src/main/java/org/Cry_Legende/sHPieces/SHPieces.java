@@ -213,6 +213,18 @@ public final class SHPieces extends JavaPlugin {
         });
     }
 
+    /** Le texte avec les placeholders de PlaceholderAPI remplacés pour ce joueur ; tel quel sans PlaceholderAPI. */
+    String placeholders(Player joueur, String texte) {
+        if (texte.indexOf('%') < 0 || !getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            return texte;
+        }
+        try {
+            return Papi.remplir(joueur, texte);
+        } catch (RuntimeException | LinkageError e) {
+            return texte;
+        }
+    }
+
     /** Verse l'argent de la pièce au joueur par Vault ; rien sans Vault ou sans économie. */
     void payer(Player joueur, double montant) {
         if (vault && montant > 0) {

@@ -289,13 +289,12 @@ class ReglagesTest {
         assertTrue(erreur("retour:\n  particules:\n    devant: 20").contains("retour.particules.devant"));
     }
 
-    /** Une exp de network toutes les 5 pièces, par les commandes des autres récompenses du serveur. */
+    /** Une exp de network toutes les 5 pièces ; elle se lit dans le texte de la pièce, aucune ligne de chat ne part. */
     @Test
     void palierParDefaut() {
         Reglages r = Reglages.lire(jar(), jar());
         assertEquals(5, r.palier().tousLes());
-        assertEquals(java.util.List.of("shnetworklevel exp give %player% 1",
-                "sm %player% &b+1 exp de network%shnetworklevel_bonus_texte% &7(/network)"), r.palier().commandes());
+        assertEquals(java.util.List.of("shnetworklevel exp give %player% 1"), r.palier().commandes());
         assertEquals(0, Reglages.lire(yaml("palier:\n  tous-les: 0"), jar()).palier().tousLes());
         assertTrue(erreur("palier:\n  tous-les: -1").contains("palier.tous-les"));
         assertTrue(erreur("palier:\n  tous-les: souvent").contains("palier.tous-les"));

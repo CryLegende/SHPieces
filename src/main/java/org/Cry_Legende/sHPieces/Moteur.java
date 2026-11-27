@@ -922,8 +922,20 @@ final class Moteur implements Listener {
         String argent = Textes.montant(reg.gain().argent()), serie = Integer.toString(rang + 1);
         String flottant = rang > 0 ? textes.texte("flottant.texte-serie", "argent", argent, "serie", serie)
                 : textes.texte("flottant.texte", "argent", argent, "serie", serie);
+        Reglages.Palier palier = reg.palier();
+        boolean auPalier = Reglages.Palier.atteint(etat.total, palier.tousLes());
+        if (auPalier) {
+            // la pièce qui atteint le palier dit aussi ce qu'il rapporte, sur une ligne de plus sous le gain
+            String ligne = textes.texte("flottant.palier", "argent", argent, "serie", serie, "total", Integer.toString(etat.total));
+            if (!ligne.isEmpty()) {
+                ligne = plugin.placeholders(joueur, ligne);
+                flottant = flottant.isEmpty() ? ligne : flottant + "\n" + ligne;
+            }
+        }
         if (flottants != null && !flottant.isEmpty()) {
             List<Object> lot = new ArrayList<>(2);
+            // le jeu pose le texte sur sa base et le fait grandir vers le haut : la ligne de plus prend la place du gain, qui
+            // monte d'une ligne. Le bas du texte reste où il est : il passe au-dessus de la caméra d'un joueur qui le rattrape.
             Flottants.Entree e = flottants.prendre(flottant, tx, ty, tz, lot);
             envoyerLot(v, lot);
             mouvements.add(new Tache(tick + DELAI_MOUVEMENT, v, Genre.MONTER, tick, e));
@@ -941,8 +953,7 @@ final class Moteur implements Listener {
         for (String c : reg.gain().commandes()) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
         }
-        Reglages.Palier palier = reg.palier();
-        if (Reglages.Palier.atteint(etat.total, palier.tousLes())) {
+        if (auPalier) {
             for (String c : palier.commandes()) {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
             }

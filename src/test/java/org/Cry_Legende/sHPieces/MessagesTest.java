@@ -74,6 +74,8 @@ class MessagesTest {
         assertEquals("&a+{argent} SHCoins", m.getString("flottant.texte"));
         assertEquals("&a+{argent} SHCoins &2×{serie}", m.getString("flottant.texte-serie"));
         assertEquals("&a+{argent} SHCoins &7(/money)", m.getString("barre.texte"));
+        // la ligne du palier : un texte posé dans le monde, couleur et nom, sans commande
+        assertEquals("&b+1 exp de network%shnetworklevel_bonus_texte%", m.getString("flottant.palier"));
     }
 
     @Test

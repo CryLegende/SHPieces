@@ -77,6 +77,9 @@ flottant:
   texte: "&a+{argent} SHCoins"
   # Dès la deuxième pièce d'une série
   texte-serie: "&a+{argent} SHCoins &2×{serie}"
+  # La ligne de plus, sous le gain, de la pièce qui atteint le palier (palier de config.yml). {total} : le total atteint.
+  # Les placeholders de PlaceholderAPI y sont remplacés pour le joueur. Vide : pas de ligne de plus.
+  palier: "&b+1 exp de network%shnetworklevel_bonus_texte%"
 
 # Barre d'action (retour.barre-d-action de config.yml) : {argent} · {serie}
 barre:

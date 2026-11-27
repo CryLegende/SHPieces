@@ -117,12 +117,12 @@ recompense:
   commandes:
 
 # Récompense de palier : chaque fois que le total d'un joueur (%shpieces_total%) atteint un multiple de tous-les, les
-# commandes partent de la console, sans « / ». %player% : le joueur. 0 coupe le palier.
+# commandes partent de la console, sans « / ». %player% : le joueur. 0 coupe le palier. Le texte qui monte de cette pièce
+# porte une ligne de plus sous le gain (messages.yml, flottant.palier) : c'est là que le joueur voit ce qu'il gagne.
 palier:
   tous-les: 5
   commandes:
     - shnetworklevel exp give %player% 1
-    - sm %player% &b+1 exp de network%shnetworklevel_bonus_texte% &7(/network)
 
 serie:
   # Secondes entre deux pièces pour que la série continue ; au-delà, elle repart
@@ -166,7 +166,9 @@ retour:
     # s'il est immobile) ; 0 : à la place de la pièce. Il ne suit pas le joueur ensuite. Un bloc plein sur le chemin le
     # rapproche jusqu'à l'air libre.
     devant: 1.6
-    # Hauteur de départ : au-dessus des pieds du joueur quand devant dépasse 0, au-dessus du centre de la pièce sinon
+    # Hauteur de départ du bas du texte : au-dessus des pieds du joueur quand devant dépasse 0, au-dessus du centre de la
+    # pièce sinon. Un texte de deux lignes (celui du palier) grandit vers le haut : le gain monte d'une ligne, la ligne de
+    # plus prend sa place, et le texte reste au-dessus de la caméra d'un joueur qui le rattrape.
     hauteur: 1.2
     taille: 1.5
     fond: "#00000000"

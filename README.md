@@ -25,15 +25,19 @@ de passer dessus. Chaque joueur a les siennes.
 - **Récompense** : `recompense.argent` versé par Vault (50 SHCoins par défaut), plus des commandes console facultatives.
   Une série ne multiplie pas le gain.
 - **Palier** : chaque fois que le total d'un joueur atteint un multiple de `palier.tous-les` (5 par défaut), les commandes
-  de `palier.commandes` partent de la console (une exp de network et son message par défaut). `/shpieces reset` ne remet
-  pas le total à zéro.
+  de `palier.commandes` partent de la console (une exp de network par défaut), et le texte qui monte de cette pièce porte
+  une ligne de plus sous le gain (`flottant.palier` de `messages.yml`, « +1 exp de network » avec le bonus des cosmétiques),
+  lue par PlaceholderAPI pour le joueur. Rien dans le chat. `/shpieces reset` ne remet pas le total à zéro.
 - **Série** : une pièce ramassée moins de `serie.delai` secondes après la précédente continue la série, et le son monte
   d'un cran (la gamme majeure par défaut, `serie.demi-tons`). Après le délai, il repart de la note de départ.
 - **Retour immédiat** : la pièce disparaît, une petite gerbe de particules, et un texte (`+50 SHCoins`, `+50 SHCoins ×3`
   dans une série) qui monte et s'efface, sans fond, avec ombre, droit. Le son, les particules et le texte ne sont envoyés
   qu'au joueur qui ramasse. Le texte et les particules naissent devant lui, dans le sens où il va (son regard s'il est
   immobile) : celui qui court voit son gain au lieu de le laisser derrière lui (`retour.texte.devant`,
-  `retour.particules.devant`). Un mur les rapproche jusqu'à l'air libre. La barre d'action est coupée par défaut.
+  `retour.particules.devant`). Un mur les rapproche jusqu'à l'air libre. La barre d'action est coupée par défaut. Au
+  palier, le texte a deux lignes : le jeu le pose sur sa base et le fait grandir vers le haut, le gain monte d'une ligne
+  et la ligne du palier prend sa place ; le bas du texte ne change pas et passe au-dessus de la caméra d'un joueur qui le
+  rattrape.
 
 Utilisé sur : **Opale**.
 
