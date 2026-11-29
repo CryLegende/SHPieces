@@ -333,8 +333,9 @@ class ReglagesTest {
         assertEquals("", e.outil().modele());
         assertTrue(e.apercu().lueur());
         assertEquals(0xFFFFFF, e.apercu().couleur().asRGB());
-        assertEquals("block.amethyst_block.place", e.sonPose().nom());
-        assertEquals("block.note_block.bass", e.sonRefus().nom());
+        assertEquals("entity.experience_orb.pickup", e.sonPose().nom());
+        assertEquals("entity.villager.no", e.sonRefus().nom());
+        assertEquals("", Reglages.lire(yaml("editeur:\n  sons:\n    pose:\n      nom: none"), jar()).edition().sonPose().nom());
         assertEquals(Particle.HAPPY_VILLAGER, e.effetPose().type());
         assertEquals(8, Reglages.lire(jar(), jar()).liste().plusProches());
     }

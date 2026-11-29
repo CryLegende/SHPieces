@@ -409,6 +409,9 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         /** Nom d'un son du jeu, ou vide. Seule sa forme est vérifiée : un son que le jeu ne connaît pas ne s'entend pas, c'est tout. */
         String son(String cle) {
             String s = texte(cle).trim();
+            if (s.equalsIgnoreCase("none")) {
+                return "";
+            }
             if (!s.isEmpty() && NamespacedKey.fromString(s) == null) {
                 throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un nom de son (en minuscules, comme entity.item.pickup)");
             }

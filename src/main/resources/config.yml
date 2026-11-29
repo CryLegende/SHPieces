@@ -43,7 +43,7 @@
 #
 # Unités : les distances sont en blocs, les durées en ticks (20 ticks = 1 seconde) sauf mention des secondes, les angles
 # en degrés. Couleurs : "#RRGGBB", ou "#AARRGGBB" pour régler aussi l'opacité (AA de 00 invisible à FF plein).
-# Sons : nom du jeu (entity.experience_orb.pickup) ; vide = pas de son. Particules : nom du jeu (WAX_ON), sans réglage en
+# Sons : nom du jeu (entity.experience_orb.pickup) ; vide ou none = pas de son. Particules : nom du jeu (WAX_ON), sans réglage en
 # plus (pas de couleur ni de bloc).
 
 affichage:
@@ -264,24 +264,28 @@ editeur:
     periode: 40
     # Ticks pendant lesquels une pose ou un retrait reste écrit avant le rappel suivant
     confirmation: 40
-  # Les sons des gestes, pour l'éditeur seul
+  # Les sons des gestes, pour l'éditeur seul : validation pour une pose, un retrait ou une annulation, refus pour un geste refusé
   sons:
+    # Pièce posée
     pose:
-      nom: block.amethyst_block.place
-      volume: 1.0
+      nom: entity.experience_orb.pickup
+      volume: 0.35
       hauteur: 1.2
+    # Pièce retirée
     retrait:
-      nom: block.amethyst_block.break
-      volume: 1.0
-      hauteur: 0.9
+      nom: entity.experience_orb.pickup
+      volume: 0.35
+      hauteur: 1.2
+    # Geste annulé (/shpieces undo)
     annulation:
-      nom: item.book.page_turn
-      volume: 1.0
-      hauteur: 1.0
+      nom: entity.experience_orb.pickup
+      volume: 0.35
+      hauteur: 1.2
+    # Geste refusé (trop près d'une autre pièce, trop loin, rien à annuler...)
     refus:
-      nom: block.note_block.bass
-      volume: 1.0
-      hauteur: 0.6
+      nom: entity.villager.no
+      volume: 0.6
+      hauteur: 1.0
   # Les particules d'une pose et d'un retrait, au centre de la pièce, pour l'éditeur seul
   particules:
     pose:
