@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** pieces.yml : ce que l'éditeur écrit se relit à l'identique, ce qui est écrit à la main est vérifié, parcours.yml est repris. */
+/** pieces.yml : ce que l'éditeur écrit se relit à l'identique, ce qui est écrit à la main est vérifié. */
 class RegistreTest {
 
     private static YamlConfiguration yaml(String texte) {
@@ -151,91 +151,6 @@ class RegistreTest {
         assertTrue(e.getMessage().contains("pieces"), e.getMessage());
         e = assertThrows(IllegalArgumentException.class, () -> Registre.lire(yaml("pieces:\n  - 3")));
         assertTrue(e.getMessage().contains("pieces[1]"), e.getMessage());
-    }
-
-    /** Le parcours.yml d'Opale : 32 pièces retirées, prochain-id 33. Rien d'autre à reprendre que ce numéro. */
-    @Test
-    void repriseDuParcoursDOpale() {
-        Registre r = Registre.depuisParcours(yaml("""
-                # Parcours et pièces de SHPieces.
-                prochain-id: 33
-                """));
-        assertEquals(0, r.nombre());
-        assertEquals(33, r.prochain);
-        assertEquals(33, r.poser("spawn", 0.5, 65, 0.5).id);
-    }
-
-    /** Un parcours.yml avec des pièces : chacune garde son numéro et prend le monde de son parcours. */
-    @Test
-    void repriseDesPiecesDesParcours() {
-        Registre r = Registre.depuisParcours(yaml("""
-                prochain-id: 12
-                parcours:
-                  bassin:
-                    nom: Le bassin
-                    monde: spawn
-                    pieces:
-                      - id: 3
-                        x: 10.5
-                        y: 65.0
-                        z: 3.5
-                      - id: 7
-                        x: 11.5
-                        y: 65.0
-                        z: 3.5
-                  haut:
-                    nom: En haut
-                    monde: spawn_haut
-                    pieces:
-                      - id: 15
-                        x: -1.5
-                        y: 90.0
-                        z: 2.5
-                  vide:
-                    nom: Vide
-                    monde: spawn
-                """));
-        assertEquals(3, r.nombre());
-        assertEquals("spawn", r.piece(3).nomMonde);
-        assertEquals(11.5, r.piece(7).x);
-        assertEquals("spawn_haut", r.piece(15).nomMonde);
-        assertEquals(16, r.prochain, "au-dessus du plus grand numéro");
-        // et ce qui s'écrit ensuite se relit en pieces.yml
-        Registre b = Registre.lire(yaml(r.ecrire()));
-        assertEquals(r.ecrire(), b.ecrire());
-    }
-
-    @Test
-    void repriseDUnParcoursFauxNommee() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Registre.depuisParcours(yaml("""
-                parcours:
-                  bassin:
-                    monde: spawn
-                    pieces:
-                      - id: 3
-                        x: 10.5
-                        y: rien
-                        z: 3.5
-                """)));
-        assertTrue(e.getMessage().contains("parcours.bassin.pieces[1].y"), e.getMessage());
-        e = assertThrows(IllegalArgumentException.class, () -> Registre.depuisParcours(yaml("""
-                parcours:
-                  a:
-                    monde: spawn
-                    pieces:
-                      - id: 3
-                        x: 1
-                        y: 2
-                        z: 3
-                  b:
-                    monde: spawn
-                    pieces:
-                      - id: 3
-                        x: 1
-                        y: 2
-                        z: 4
-                """)));
-        assertTrue(e.getMessage().contains("parcours.b.pieces[1].id"), e.getMessage());
     }
 
     @Test

@@ -1,6 +1,5 @@
 package org.Cry_Legende.sHPieces;
 
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.math.BigDecimal;
@@ -70,43 +69,6 @@ final class Registre {
             r.pieces.put(numero, new Piece(numero, monde, reel(m.get("x"), chemin + ".x"), reel(m.get("y"), chemin + ".y"),
                     reel(m.get("z"), chemin + ".z")));
             prochain = Math.max(prochain, numero + 1);
-        }
-        r.prochain = prochain;
-        return r;
-    }
-
-    /**
-     * Reprend le parcours.yml de SHPieces 1 : son prochain-id et ses pièces, chacune dans le monde de son parcours. Les
-     * parcours eux-mêmes ne servent plus.
-     */
-    static Registre depuisParcours(YamlConfiguration fichier) {
-        Registre r = new Registre();
-        int prochain = prochainId(fichier);
-        ConfigurationSection section = fichier.getConfigurationSection("parcours");
-        if (section != null) {
-            for (String id : section.getKeys(false)) {
-                String chemin = "parcours." + id;
-                ConfigurationSection c = section.getConfigurationSection(id);
-                if (c == null) {
-                    throw new IllegalArgumentException("« " + chemin + " » : un parcours avec son monde et ses pièces");
-                }
-                String monde = c.getString("monde", "").trim();
-                List<Map<?, ?>> pieces = c.getMapList("pieces");
-                if (monde.isEmpty() && !pieces.isEmpty()) {
-                    throw new IllegalArgumentException("« " + chemin + ".monde » manque");
-                }
-                for (int i = 0; i < pieces.size(); i++) {
-                    Map<?, ?> m = pieces.get(i);
-                    String cp = chemin + ".pieces[" + (i + 1) + "]";
-                    int numero = entier(m.get("id"), cp + ".id");
-                    if (r.pieces.containsKey(numero)) {
-                        throw new IllegalArgumentException("« " + cp + ".id » : le numéro " + numero + " est déjà pris");
-                    }
-                    r.pieces.put(numero, new Piece(numero, monde, reel(m.get("x"), cp + ".x"), reel(m.get("y"), cp + ".y"),
-                            reel(m.get("z"), cp + ".z")));
-                    prochain = Math.max(prochain, numero + 1);
-                }
-            }
         }
         r.prochain = prochain;
         return r;

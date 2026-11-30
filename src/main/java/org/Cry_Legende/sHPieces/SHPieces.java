@@ -14,9 +14,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Locale;
 
@@ -82,27 +79,11 @@ public final class SHPieces extends JavaPlugin {
         }
     }
 
-    /**
-     * pieces.yml, et au premier démarrage de cette version le parcours.yml de SHPieces 1 : son prochain-id et ses pièces
-     * sont repris, puis il est gardé sous parcours.yml.ancien. Sans l'un ni l'autre, pieces.yml naît vide.
-     */
+    /** pieces.yml ; s'il manque, il naît vide. */
     private Registre chargerPieces() throws IOException {
         File pieces = new File(getDataFolder(), "pieces.yml");
         if (!pieces.exists()) {
-            File ancien = new File(getDataFolder(), "parcours.yml");
-            Registre r = ancien.exists() ? Registre.depuisParcours(lire("parcours.yml")) : new Registre();
-            Ecriture.ecrire(pieces.toPath(), r.ecrire());
-            if (ancien.exists()) {
-                Path garde = ancien.toPath().resolveSibling("parcours.yml.ancien");
-                try {
-                    Files.move(ancien.toPath(), garde, StandardCopyOption.REPLACE_EXISTING);
-                    getLogger().info("parcours.yml repris dans pieces.yml : " + r.nombre() + " pièce(s), prochain numéro " + r.prochain
-                            + ". L'ancien fichier est gardé sous parcours.yml.ancien.");
-                } catch (IOException e) {
-                    getLogger().warning("parcours.yml repris dans pieces.yml (" + r.nombre() + " pièce(s), prochain numéro " + r.prochain
-                            + ") mais n'a pas pu être renommé : " + e.getMessage());
-                }
-            }
+            Ecriture.ecrire(pieces.toPath(), new Registre().ecrire());
         }
         return Registre.lire(lire("pieces.yml"));
     }
