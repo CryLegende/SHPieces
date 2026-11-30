@@ -4,7 +4,7 @@
 
 # SHPieces
 
-*Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus, posées en jeu avec un éditeur.*
+*Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus, affichées par paquets, posées avec un éditeur en jeu.*
 
 <img src="https://img.shields.io/badge/Paper-26.3-f2a900?style=for-the-badge" alt="Paper 26.3"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
@@ -59,7 +59,7 @@ Utilisé sur : **Opale**.
 - **L'outil** (`editeur.outil`, un bâton de blaze qui brille par défaut) arrive dans une case libre de la barre, en main.
   Il ne se jette pas, ne se range dans aucun conteneur, aucun cadre ni aucun sac, ne casse ni ne pose aucun bloc, et
   disparaît quand le mode s'arrête : par la commande, à la déconnexion, au changement de monde, à la mort, à l'arrêt du
-  plugin. Un outil resté d'avant (arrêt brutal du serveur) disparaît à l'arrivée du joueur.
+  plugin. Un outil resté après un arrêt brutal du serveur disparaît à l'arrivée du joueur.
 - **Ce qu'il voit** : toutes les pièces à moins de `editeur.distance` blocs (64), même celles qu'il a ramassées, chacune
   avec son numéro au-dessus, lisible au travers des blocs. Il n'en ramasse aucune.
 - **Clic droit** : une pièce est posée là où se tiendrait un joueur venu sur le bloc visé, au centre du bloc. Le bloc est
@@ -125,27 +125,33 @@ rangée de pièces.
   ni numéros de champs ni format de paquet. Les quelques noms internes dont il a besoin sont cherchés au démarrage : s'il
   en manque un après une mise à jour du serveur, le plugin le dit dans la console et n'affiche rien, sans gêner le reste.
 
+## Placeholders (PlaceholderAPI)
+
+| Placeholder | Valeur |
+|---|---|
+| `%shpieces_total%` | Pièces ramassées depuis le début. |
+| `%shpieces_emeraudes%` | Pièces émeraude ramassées depuis le début. |
+| `%shpieces_serie%` | Pièces de la série en cours, 0 si elle est finie. |
+
 ## Dépendances
 
-- Optionnelle : `Vault` (l'argent des pièces ; sans lui, seules les commandes agissent)
-- Optionnelle : `PlaceholderAPI`
+- Optionnelles : `Vault` (l'argent des pièces ; sans lui, seules les commandes agissent), `PlaceholderAPI`
 
 ## Commandes
 
-Racine admin `/shpieces`. Sans argument, une ligne d'usage ne liste que ce que l'émetteur peut utiliser. Les sous-commandes
-marchent en console quand elles n'ont pas besoin d'une position. `editeur` et `annuler` sont acceptés pour `editor` et
-`undo`.
+Racine admin `/shpieces` (aucun alias). Sans argument, une ligne d'usage ne liste que ce que l'émetteur peut utiliser. Les
+sous-commandes marchent en console quand elles n'ont pas besoin d'une position.
 
-| Commande | Description | Permission |
-|---|---|---|
-| `/shpieces editor` | Active ou coupe le mode édition : l'outil, toutes les pièces et leur numéro. | `shpieces.admin.editor` |
-| `/shpieces undo` | Défait sa dernière pose ou son dernier retrait (20 gestes au plus). | `shpieces.admin.undo` |
-| `/shpieces tp <numéro>` | Se téléporte à une pièce. | `shpieces.admin.tp` |
-| `/shpieces remove <numéro>` | Retire une pièce par son numéro ; se défait avec `undo`. | `shpieces.admin.remove` |
-| `/shpieces list` | Le nombre de pièces par monde ; en jeu, les plus proches, un clic pour y aller. | `shpieces.admin.list` |
-| `/shpieces reset <joueur>` | Remet toutes les pièces d'un joueur et sa série. Son total reste. | `shpieces.admin.reset` |
-| `/shpieces info` | Pièces, joueurs suivis, éditeurs, temps pris par le plugin sur la dernière minute. | `shpieces.admin.info` |
-| `/shpieces reload` | Relit `config.yml`, `messages.yml` et `pieces.yml`. Un fichier illisible annule tout et est nommé. | `shpieces.admin.reload` |
+| Commande | Alias | Description | Permission |
+|---|---|---|---|
+| `/shpieces editor` | `/shpieces editeur` | Active ou coupe le mode édition : l'outil, toutes les pièces et leur numéro. | `shpieces.admin.editor` |
+| `/shpieces undo` | `/shpieces annuler` | Défait sa dernière pose ou son dernier retrait (20 gestes au plus). | `shpieces.admin.undo` |
+| `/shpieces tp <numéro>` | — | Se téléporte à une pièce. | `shpieces.admin.tp` |
+| `/shpieces remove <numéro>` | — | Retire une pièce par son numéro ; se défait avec `undo`. | `shpieces.admin.remove` |
+| `/shpieces list` | — | Le nombre de pièces par monde ; en jeu, les plus proches, un clic pour y aller. | `shpieces.admin.list` |
+| `/shpieces reset <joueur>` | — | Remet toutes les pièces d'un joueur et sa série. Son total reste. | `shpieces.admin.reset` |
+| `/shpieces info` | — | Pièces, joueurs suivis, éditeurs, temps pris par le plugin sur la dernière minute. | `shpieces.admin.info` |
+| `/shpieces reload` | — | Relit `config.yml`, `messages.yml` et `pieces.yml`. Un fichier illisible annule tout et est nommé. | `shpieces.admin.reload` |
 
 ## Permissions
 
@@ -162,33 +168,21 @@ marchent en console quand elles n'ont pas besoin d'une position. `editeur` et `a
 | `shpieces.admin.info` | Voir l'état et le coût du plugin. | `op` |
 | `shpieces.admin.reload` | Recharger les fichiers. | `op` |
 
-## Placeholders (PlaceholderAPI)
-
-| Placeholder | Valeur |
-|---|---|
-| `%shpieces_total%` | Pièces ramassées depuis le début. |
-| `%shpieces_emeraudes%` | Pièces émeraude ramassées depuis le début. |
-| `%shpieces_serie%` | Pièces de la série en cours, 0 si elle est finie. |
-
 ## Configuration
+
+Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'ouvrir :
 
 <pre>
 plugins/SHPieces/
 ├── <a href="src/main/resources/config.yml">config.yml</a>
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>
-└── pieces.yml
+└── pieces.yml   les pièces posées (écrit par l'éditeur)
 </pre>
 
 `config.yml` et `messages.yml` sont créés au premier démarrage. Une clé absente d'un fichier plus ancien que le jar prend la
 valeur du jar. `pieces.yml` est écrit par l'éditeur ; il se lit et se modifie à la main (une pièce : `id`, `monde`, `x`, `y`,
 `z` des pieds d'un joueur qui la ramasse), puis `/shpieces reload`. Le numéro d'une pièce ne change jamais et n'est jamais
 redonné : `prochain-id` ne fait que monter, même si le fichier recule pendant que le serveur tourne.
-
-Au premier démarrage de la 2.0, si `pieces.yml` manque et que le `parcours.yml` de la 1.x est là, son `prochain-id` et ses
-pièces (chacune dans le monde de son parcours) sont repris, et il est gardé sous `parcours.yml.ancien`. Les meilleurs temps
-des parcours, gardés dans les données des joueurs, sont effacés à leur arrivée. Le `config.yml` et le `messages.yml` de la 1.x
-se lisent tels quels : leurs sections de parcours ne servent plus, les messages dont le sens a changé ont une clé neuve qui
-vient du jar.
 
 Le modèle d'une pièce est la liste `affichage.pieces` : un objet du jeu ou une tête à texture, sa taille, son décalage, son
 angle. Une pièce peut avoir deux displays, par exemple deux plaques de tête. Rien d'autre à toucher pour changer son allure ;
@@ -223,3 +217,11 @@ mvn clean package
 ```
 
 Le jar est généré dans `target/`.
+
+---
+
+<div align="center">
+
+<sub>Développé par <b>Cry_Legende</b> pour le serveur <b>SkyHand</b> · Tous droits réservés</sub>
+
+</div>
