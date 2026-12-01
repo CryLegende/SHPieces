@@ -12,10 +12,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * config.yml lu et vérifié une fois. Une valeur absente du fichier du serveur prend celle du fichier du jar ; une
- * valeur fausse arrête la lecture avec le nom de la clé, et l'ancienne configuration reste en place.
+ * valeur fausse arrête la lecture avec le nom de la clé, et l'ancienne configuration reste en place. Un nom d'objet,
+ * de particule ou de transformation que le jeu ne connaît pas (faute de frappe, nom changé par une mise à jour de
+ * Minecraft) n'arrête rien : il est signalé et seul ce réglage est laissé de côté.
  */
 record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Emeraude emeraude, Palier palier,
                 Suite suite, Son son, Retour retour, Edition edition, Liste liste) {
@@ -135,7 +138,17 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
      * @param defauts  config.yml du jar
      */
     static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts) {
-        Lecteur l = new Lecteur(fichier, defauts);
+        return lire(fichier, defauts, avertissement -> {
+        });
+    }
+
+    /**
+     * @param fichier  config.yml du serveur
+     * @param defauts  config.yml du jar
+     * @param avertir  reçoit chaque nom du jeu inconnu, laissé de côté
+     */
+    static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts, Consumer<String> avertir) {
+        Lecteur l = new Lecteur(fichier, defauts, avertir);
 
         List<Partie> parties = new ArrayList<>();
         List<?> elements = l.liste("affichage.pieces");
@@ -207,7 +220,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             if (!(elements.get(i) instanceof Map<?, ?> m)) {
                 throw new IllegalArgumentException("« " + chemin + " » : un objet ou une tête (objet ou tete, et modele)");
             }
-            objets.add(objet(chemin, m));
+            objets.add(objet(l, chemin, m));
         }
         if (chance > 0 && objets.size() != displays) {
             throw new IllegalArgumentException("« emeraude.objets » : un élément par display de affichage.pieces, dans le même ordre ("
@@ -217,13 +230,16 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 son(l, "emeraude.son"), particule(l, "emeraude.particules"));
     }
 
+    // Une particule inconnue n'en lance aucune : son nombre passe à 0
     private static Particule particule(Lecteur l, String p) {
-        return new Particule(l.particule(p + ".type"), l.entier(p + ".nombre", 0, 200), l.reel(p + ".etalement", 0, 2),
+        Particle type = l.particule(p + ".type");
+        return new Particule(type, type == null ? 0 : l.entier(p + ".nombre", 0, 200), l.reel(p + ".etalement", 0, 2),
                 l.reel(p + ".vitesse", 0, 5), l.reel(p + ".devant", 0, 8));
     }
 
     private static Effet effet(Lecteur l, String p) {
-        return new Effet(l.particule(p + ".type"), l.entier(p + ".nombre", 0, 200), l.reel(p + ".etalement", 0, 2), l.reel(p + ".vitesse", 0, 5));
+        Particle type = l.particule(p + ".type");
+        return new Effet(type, type == null ? 0 : l.entier(p + ".nombre", 0, 200), l.reel(p + ".etalement", 0, 2), l.reel(p + ".vitesse", 0, 5));
     }
 
     private static Son son(Lecteur l, String p) {
@@ -257,13 +273,18 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         if (!(brut instanceof Map<?, ?> m)) {
             throw new IllegalArgumentException("« " + chemin + " » : une liste de réglages (objet, taille, ...)");
         }
-        Objet o = objet(chemin, m);
+        Objet o = objet(l, chemin, m);
         String c = chaine(m.get("transformation")).isEmpty() ? "FIXED" : chaine(m.get("transformation")).toUpperCase(Locale.ROOT);
-        ItemDisplay.ItemDisplayTransform contexte;
-        try {
-            contexte = ItemDisplay.ItemDisplayTransform.valueOf(c);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("« " + chemin + ".transformation » : « " + c + " » n'existe pas (FIXED, GROUND, HEAD, GUI, NONE...)");
+        ItemDisplay.ItemDisplayTransform contexte = ItemDisplay.ItemDisplayTransform.FIXED;
+        boolean connue = false;
+        for (ItemDisplay.ItemDisplayTransform t : ItemDisplay.ItemDisplayTransform.values()) {
+            if (t.name().equals(c)) {
+                contexte = t;
+                connue = true;
+            }
+        }
+        if (!connue) {
+            l.inconnu(chemin + ".transformation", "transformation", c, "FIXED à la place (FIXED, GROUND, HEAD, GUI, NONE...)");
         }
         Object d = m.get("decalage"), a = m.get("angle");
         float tx, ty, tz;
@@ -284,17 +305,20 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 nombre(sous(a, "z"), 0, -360, 360, chemin + ".angle.z"));
     }
 
-    /** L'objet d'un display : « objet » ou « tete », un seul des deux, et un « modele » facultatif. */
-    private static Objet objet(String chemin, Map<?, ?> m) {
+    /**
+     * L'objet d'un display : « objet » ou « tete », un seul des deux, et un « modele » facultatif. Un objet que le jeu ne
+     * connaît pas est signalé et le display reste vide.
+     */
+    private static Objet objet(Lecteur l, String chemin, Map<?, ?> m) {
         String objet = chaine(m.get("objet")), tete = chaine(m.get("tete")), modele = chaine(m.get("modele"));
         if (objet.isEmpty() == tete.isEmpty()) {
             throw new IllegalArgumentException("« " + chemin + " » : « objet » ou « tete », un seul des deux");
         }
         Material materiau = null;
         if (!objet.isEmpty()) {
-            materiau = Material.matchMaterial(objet);
+            materiau = NomsJeu.materiau(objet, null, null);
             if (materiau == null) {
-                throw new IllegalArgumentException("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu");
+                l.inconnu(chemin + ".objet", "objet", objet, "ce display reste vide");
             }
         }
         if (!modele.isEmpty() && NamespacedKey.fromString(modele) == null) {
@@ -326,10 +350,18 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
     /** Lit une clé dans le fichier du serveur, sinon dans celui du jar, et dit laquelle est fausse. */
     private static final class Lecteur {
         private final YamlConfiguration fichier, defauts;
+        private final Consumer<String> avertir;
 
-        Lecteur(YamlConfiguration fichier, YamlConfiguration defauts) {
+        Lecteur(YamlConfiguration fichier, YamlConfiguration defauts, Consumer<String> avertir) {
             this.fichier = fichier;
             this.defauts = defauts;
+            this.avertir = avertir;
+        }
+
+        /** Un nom que le jeu ne connaît pas : signalé, la lecture continue. */
+        void inconnu(String cle, String quoi, String nom, String suite) {
+            avertir.accept("config.yml : " + quoi + " inconnu « " + nom + " » (" + cle + "), " + suite
+                    + ". Vérifiez le nom (identifiant du jeu, ex. minecraft:...).");
         }
 
         private Object valeur(String cle) {
@@ -418,10 +450,19 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             return s;
         }
 
-        /** Un objet du jeu, par son nom (BLAZE_ROD). Qu'il se tienne en main, seul le serveur le dit : voir SHPieces. */
+        /**
+         * Un objet du jeu, par son nom (BLAZE_ROD). Qu'il se tienne en main, seul le serveur le dit : voir SHPieces. Un nom
+         * inconnu du fichier du serveur est signalé et celui du jar prend sa place.
+         */
         Material objet(String cle) {
             String s = texte(cle).trim();
-            Material m = Material.matchMaterial(s);
+            Material m = NomsJeu.materiau(s, null, null);
+            if (m == null && !s.isEmpty() && fichier.isSet(cle) && defauts.get(cle) != null) {
+                String jar = String.valueOf(defauts.get(cle)).trim();
+                inconnu(cle, "objet", s, jar + " à la place");
+                s = jar;
+                m = NomsJeu.materiau(s, null, null);
+            }
             if (m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR) {
                 throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un objet du jeu");
             }
@@ -437,18 +478,38 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             return s;
         }
 
+        /**
+         * Une particule du jeu, par son identifiant (minecraft:wax_on, wax_on) ou son nom en capitales (WAX_ON) ; null, et
+         * signalée, si le jeu ne la connaît pas ou si elle demande un réglage en plus (couleur, bloc...).
+         */
         Particle particule(String cle) {
-            Particle p;
-            try {
-                p = Particle.valueOf(texte(cle).toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("« " + cle + " » : « " + texte(cle) + " » n'est pas une particule du jeu");
+            String nom = texte(cle).trim();
+            Particle p = particuleDuJeu(nom);
+            if (p == null) {
+                inconnu(cle, "particule", nom, "aucune particule");
+                return null;
             }
             // celles qui demandent une couleur, un bloc ou un objet ne peuvent pas être lancées telles quelles
             if (p.getDataType() != Void.class) {
-                throw new IllegalArgumentException("« " + cle + " » : la particule « " + texte(cle) + " » a besoin d'un réglage en plus (couleur, bloc...), en choisir une autre");
+                avertir.accept("config.yml : la particule « " + nom + " » (" + cle
+                        + ") a besoin d'un réglage en plus (couleur, bloc...), aucune particule. En choisir une autre.");
+                return null;
             }
             return p;
+        }
+
+        /** Parmi les particules que connaît l'API du serveur (même liste que le jeu), sans passer par ses registres. */
+        private static Particle particuleDuJeu(String nom) {
+            if (nom.isEmpty()) {
+                return null;
+            }
+            NamespacedKey cle = NamespacedKey.fromString(nom.toLowerCase(Locale.ROOT));
+            for (Particle p : Particle.values()) {
+                if (p.name().equalsIgnoreCase(nom) || p.getKey().equals(cle)) {
+                    return p;
+                }
+            }
+            return null;
         }
 
         Color couleur(String cle) {

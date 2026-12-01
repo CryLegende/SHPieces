@@ -198,6 +198,10 @@ final class Fabrique {
             t.setItemMeta(meta);
             return t;
         }
+        if (materiau == null) {
+            // objet inconnu du jeu, signalé à la lecture de config.yml : rien à montrer
+            return ItemStack.empty();
+        }
         ItemStack objet = new ItemStack(materiau);
         if (!modele.isEmpty()) {
             ItemMeta meta = objet.getItemMeta();

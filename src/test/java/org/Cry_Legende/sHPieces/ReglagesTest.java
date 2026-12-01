@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,6 +39,13 @@ class ReglagesTest {
 
     private static String erreur(String texte) {
         return assertThrows(IllegalArgumentException.class, () -> Reglages.lire(yaml(texte), jar())).getMessage();
+    }
+
+    /** Les avertissements d'une lecture qui aboutit : un nom du jeu inconnu est laissé de côté sans tout arrêter. */
+    private static String avertissement(String texte) {
+        List<String> avertissements = new ArrayList<>();
+        Reglages.lire(yaml(texte), jar(), avertissements::add);
+        return String.join("\n", avertissements);
     }
 
     @Test
@@ -98,8 +106,10 @@ class ReglagesTest {
         assertTrue(erreur("ramassage:\n  rayon: -1").contains("ramassage.rayon"));
         assertTrue(erreur("serie:\n  demi-tons:\n    - do").contains("serie.demi-tons"));
         assertTrue(erreur("son:\n  nom: ENTITY_ITEM_PICKUP").contains("son.nom"));
-        assertTrue(erreur("retour:\n  particules:\n    type: DUST").contains("retour.particules.type"));
-        assertTrue(erreur("retour:\n  particules:\n    type: PAS_UNE_PARTICULE").contains("retour.particules.type"));
+        assertTrue(avertissement("retour:\n  particules:\n    type: DUST").contains("retour.particules.type"));
+        assertTrue(avertissement("retour:\n  particules:\n    type: PAS_UNE_PARTICULE").contains("retour.particules.type"));
+        assertEquals(0, Reglages.lire(yaml("retour:\n  particules:\n    type: PAS_UNE_PARTICULE"), jar()).retour().particule().nombre());
+        assertEquals(Particle.WAX_ON, Reglages.lire(yaml("retour:\n  particules:\n    type: minecraft:wax_on"), jar()).retour().particule().type());
         assertTrue(erreur("retour:\n  texte:\n    orientation: penche").contains("retour.texte.orientation"));
         assertTrue(erreur("retour:\n  texte:\n    fond: noir").contains("retour.texte.fond"));
         assertTrue(erreur("retour:\n  texte:\n    duree: 3").contains("retour.texte.duree"));
@@ -108,7 +118,7 @@ class ReglagesTest {
 
     @Test
     void lesDisplaysSontVerifies() {
-        String e = erreur("""
+        String e = avertissement("""
                 affichage:
                   pieces:
                     - objet: PAS_UN_OBJET
@@ -134,7 +144,7 @@ class ReglagesTest {
                       taille: 100
                 """);
         assertTrue(e.contains("affichage.pieces[1].taille"), e);
-        e = erreur("""
+        e = avertissement("""
                 affichage:
                   pieces:
                     - objet: GOLD_NUGGET
@@ -343,12 +353,13 @@ class ReglagesTest {
     @Test
     void editeurValeursFaussesNommees() {
         assertTrue(erreur("editeur:\n  distance: 500").contains("editeur.distance"));
-        assertTrue(erreur("editeur:\n  outil:\n    objet: PAS_UN_OBJET").contains("editeur.outil.objet"));
+        assertTrue(avertissement("editeur:\n  outil:\n    objet: PAS_UN_OBJET").contains("editeur.outil.objet"));
+        assertEquals(Material.BLAZE_ROD, Reglages.lire(yaml("editeur:\n  outil:\n    objet: PAS_UN_OBJET"), jar()).edition().outil().objet());
         assertTrue(erreur("editeur:\n  outil:\n    objet: AIR").contains("editeur.outil.objet"));
         assertTrue(erreur("editeur:\n  outil:\n    modele: Mon Modèle").contains("editeur.outil.modele"));
         assertTrue(erreur("editeur:\n  apercu:\n    couleur: blanc").contains("editeur.apercu.couleur"));
         assertTrue(erreur("editeur:\n  sons:\n    pose:\n      nom: PAS UN SON").contains("editeur.sons.pose.nom"));
-        assertTrue(erreur("editeur:\n  particules:\n    retrait:\n      type: DUST").contains("editeur.particules.retrait.type"));
+        assertTrue(avertissement("editeur:\n  particules:\n    retrait:\n      type: DUST").contains("editeur.particules.retrait.type"));
         assertTrue(erreur("editeur:\n  annulations: -2").contains("editeur.annulations"));
         assertTrue(erreur("liste:\n  plus-proches: 900").contains("liste.plus-proches"));
         Reglages r = Reglages.lire(yaml("""
@@ -542,10 +553,10 @@ class ReglagesTest {
         assertTrue(erreur("emeraude:\n  multiplicateur: triple").contains("emeraude.multiplicateur"));
         assertTrue(erreur("emeraude:\n  son:\n    nom: PAS UN SON").contains("emeraude.son.nom"));
         assertTrue(erreur("emeraude:\n  son:\n    hauteur: 3").contains("emeraude.son.hauteur"));
-        assertTrue(erreur("emeraude:\n  particules:\n    type: DUST").contains("emeraude.particules.type"));
+        assertTrue(avertissement("emeraude:\n  particules:\n    type: DUST").contains("emeraude.particules.type"));
         assertTrue(erreur("emeraude:\n  particules:\n    devant: 20").contains("emeraude.particules.devant"));
         assertTrue(erreur("emeraude:\n  objets: EMERALD").contains("emeraude.objets"));
-        String e = erreur("emeraude:\n  objets:\n    - objet: PAS_UN_OBJET");
+        String e = avertissement("emeraude:\n  objets:\n    - objet: PAS_UN_OBJET");
         assertTrue(e.contains("emeraude.objets[1].objet"), e);
         e = erreur("emeraude:\n  objets:\n    - objet: EMERALD\n      tete: eyJ0ZXh0dXJlcyI6e319");
         assertTrue(e.contains("emeraude.objets[1]"), e);

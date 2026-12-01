@@ -110,6 +110,7 @@ editeur:
       - "&7Clic gauche, la pièce visée est retirée"
       - "&e/shpieces undo &7défait le dernier geste"
 
-# /shpieces list : ce qui s'affiche en passant sur une ligne. {numero}
+# /shpieces list : ce qui s'affiche en passant sur une ligne, et la commande lancée par un clic. {numero}
 liste:
   survol: "&7Aller à la pièce &e#{numero}"
+  clic: "/shpieces tp {numero}"

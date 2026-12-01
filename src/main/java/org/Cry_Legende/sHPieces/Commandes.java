@@ -176,7 +176,7 @@ final class Commandes implements TabExecutor {
             if (ligne.isEmpty()) {
                 continue;
             }
-            Component c = Textes.composant(ligne).clickEvent(ClickEvent.runCommand("/shpieces tp " + numero));
+            Component c = Textes.composant(ligne).clickEvent(ClickEvent.runCommand(t.texte("liste.clic", "numero", numero)));
             String survol = t.texte("liste.survol", "numero", numero);
             if (!survol.isEmpty()) {
                 c = c.hoverEvent(HoverEvent.showText(Textes.composant(survol)));

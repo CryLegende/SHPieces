@@ -237,7 +237,7 @@ public final class SHPieces extends JavaPlugin {
     }
 
     private Reglages lireReglages() {
-        Reglages r = Reglages.lire(lire("config.yml"), defauts("config.yml"));
+        Reglages r = Reglages.lire(charger("config.yml"), defauts("config.yml"), getLogger()::warning);
         // ce que seul le serveur sait dire : un bloc qui n'existe pas en objet ne peut pas être montré ni tenu
         for (Reglages.Partie p : r.modele().parties()) {
             if (p.objet() != null && !p.objet().isItem()) {
@@ -258,9 +258,21 @@ public final class SHPieces extends JavaPlugin {
     }
 
     private YamlConfiguration lireTextes() {
-        YamlConfiguration fichier = lire("messages.yml");
-        fichier.setDefaults(defauts("messages.yml"));
-        return fichier;
+        return charger("messages.yml");
+    }
+
+    /**
+     * config.yml ou messages.yml, créé depuis le jar s'il manque et complété par les options nouvelles du jar ; les
+     * valeurs du jar servent de valeurs par défaut.
+     */
+    private YamlConfiguration charger(String nom) {
+        try {
+            return FichierConfig.charger(this, nom);
+        } catch (Exception e) {
+            String message = String.valueOf(e.getMessage());
+            String prefixe = nom + " : ";
+            throw new IllegalArgumentException(nom + " illisible, " + (message.startsWith(prefixe) ? message.substring(prefixe.length()) : message));
+        }
     }
 
     private YamlConfiguration lire(String nom) {
