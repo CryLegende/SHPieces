@@ -1,7 +1,10 @@
 package org.Cry_Legende.sHPieces;
 
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
 import io.papermc.paper.event.player.PlayerClientLoadedWorldEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -24,6 +27,8 @@ import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,6 +57,10 @@ final class Moteur implements Listener {
      * découvre cent pièces les reçoit toutes tout de suite, et leurs numéros en quelques ticks, sans à-coup.
      */
     static final int NUMEROS_PAR_TICK = 10;
+    /** Le jeu efface la barre d'action au bout de tant de ticks : ce qui doit y rester plus longtemps est renvoyé. */
+    static final int TICKS_BARRE = 60;
+    /** Blocs de plus avant que l'étoile redevienne la pièce qui la cache : elle ne clignote pas à la limite. */
+    static final double MARGE_ETOILE = 3;
 
     private enum Genre {REVELER, GROSSIR, MONTER, FINIR}
 
@@ -60,8 +69,8 @@ final class Moteur implements Listener {
 
     final SHPieces plugin;
     final Pont pont;
-    private final NamespacedKey cleTotal, cleEmeraudes;
-    /** Le tirage des pièces émeraude, sur le fil principal seulement. */
+    private final NamespacedKey cleTotal, cleEmeraudes, cleEtoile, cleMonnaie, cleMonnaieJour;
+    /** Le tirage des pièces émeraude, de l'étoile et de la monnaie d'évènement, sur le fil principal seulement. */
     private final SplittableRandom hasard = new SplittableRandom();
     private final ConcurrentLinkedQueue<Runnable> file = new ConcurrentLinkedQueue<>();
     private final List<Vue> liste = new ArrayList<>();
@@ -80,6 +89,10 @@ final class Moteur implements Listener {
     private Fabrique fabrique;
     private Pas pas;
     private Flottants flottants;
+    /** Le thème en cours ; null sans thème. */
+    private Reglages.Theme theme;
+    /** L'étoile du jour, posée là où se trouve la pièce numéro {@link Memoire#piece} ; null quand il n'y en a pas. */
+    private volatile Piece etoile;
     private long tick;
     /** Change à chaque pièce posée, retirée ou relue : les éditeurs revoient alors la place qu'ils visent. */
     private long version;
@@ -99,6 +112,9 @@ final class Moteur implements Listener {
         this.pont = pont;
         this.cleTotal = new NamespacedKey(plugin, "total");
         this.cleEmeraudes = new NamespacedKey(plugin, "emeraudes");
+        this.cleEtoile = new NamespacedKey(plugin, "etoile");
+        this.cleMonnaie = new NamespacedKey(plugin, "monnaie");
+        this.cleMonnaieJour = new NamespacedKey(plugin, "monnaie-jour");
     }
 
     void atelier(Atelier atelier) {
@@ -172,6 +188,10 @@ final class Moteur implements Listener {
         }
         taches();
         Reglages reg = plugin.reglages();
+        if (tick % 20 == 0 && reg.etoile().active() && plugin.memoire().jour != jour(reg)) {
+            // un nouveau jour : l'étoile change de place
+            executer(() -> placerEtoile(false));
+        }
         boolean front = pas.frontiere(tick);
         int depart = front ? pas.depart(tick) : 0;
         int periode = reg.prise().periode();
@@ -216,6 +236,16 @@ final class Moteur implements Listener {
         if (etat.prochainRetour() <= maintenant) {
             retours(v, reg, maintenant);
         }
+        if (etat.rueeFinMs != 0) {
+            ruee(v, reg, maintenant);
+        } else if (v.ruee != null && tick >= v.rueeCache) {
+            cacherRuee(v);
+        } else if (etat.seriePieces > 0 && etat.serieFinie(maintenant, Math.round(reg.suite().delai() * 1000))) {
+            finirSerie(v, reg);
+        }
+        if (v.barre != null && tick >= v.barreProchaine) {
+            tenirBarre(v);
+        }
         if ((tick + v.tour) % periode == 0) {
             Location l = p.getLocation(tampon);
             World w = l.getWorld();
@@ -232,6 +262,9 @@ final class Moteur implements Listener {
         }
         if (front && v.nombre > 0) {
             avancerPas(v, depart);
+        }
+        if (etoile != null && v.vus.get(Etoile.NUMERO)) {
+            scintiller(v, reg.etoile().eclat(), reg.modele().hauteur());
         }
     }
 
@@ -306,14 +339,15 @@ final class Moteur implements Listener {
         if (ancienne != null) {
             atelier.depart(ancienne);
             detacher(ancienne, false);
+            cacherRuee(ancienne);
             liste.remove(ancienne);
         }
         liste.add(v);
     }
 
     /**
-     * Relit le total et les émeraudes gardés dans les données du joueur. Les meilleurs temps des parcours de SHPieces 1
-     * n'ont plus de sens : ils sont effacés.
+     * Relit ce qui est gardé dans les données du joueur : le total, les émeraudes, le jour de sa dernière étoile, la monnaie
+     * d'évènement du jour. Les meilleurs temps des parcours de SHPieces 1 n'ont plus de sens : ils sont effacés.
      */
     private void charger(Player p, Etat etat) {
         PersistentDataContainer pdc = p.getPersistentDataContainer();
@@ -321,6 +355,14 @@ final class Moteur implements Listener {
         etat.total = total == null ? 0 : total;
         Integer emeraudes = pdc.get(cleEmeraudes, PersistentDataType.INTEGER);
         etat.emeraudes = emeraudes == null ? 0 : emeraudes;
+        Long etoile = pdc.get(cleEtoile, PersistentDataType.LONG);
+        etat.etoileJour = etoile == null ? Long.MIN_VALUE : etoile;
+        Integer monnaie = pdc.get(cleMonnaie, PersistentDataType.INTEGER);
+        Long monnaieJour = pdc.get(cleMonnaieJour, PersistentDataType.LONG);
+        if (monnaie != null && monnaieJour != null) {
+            etat.monnaie = monnaie;
+            etat.monnaieJour = monnaieJour;
+        }
         List<NamespacedKey> anciennes = null;
         for (NamespacedKey k : pdc.getKeys()) {
             if (k.getNamespace().equals(cleTotal.getNamespace()) && k.getKey().startsWith("record.")) {
@@ -357,6 +399,7 @@ final class Moteur implements Listener {
                 liste.remove(v);
                 atelier.depart(v);
                 detacher(v, false);
+                cacherRuee(v);
                 v.etat.departMs = System.nanoTime() / 1_000_000L;
             }
         });
@@ -495,18 +538,24 @@ final class Moteur implements Listener {
     private Object retrait(Vue v, int de, int a) {
         int n = 0;
         for (int i = de; i < a; i++) {
+            n = noter(v, i, n);
             Piece p = v.liste[i];
-            if (p.parties == null) {
-                continue;
-            }
-            for (Partie pt : p.parties) {
-                n = noter(n, pt.id);
-            }
             if (v.editeur != null && p.etiquette != null) {
                 n = noter(n, p.etiquette.id);
             }
         }
         return pont.retrait(java.util.Arrays.copyOf(ids, n));
+    }
+
+    /** Note les displays sous lesquels le joueur voit la pièce de rang « i ». */
+    private int noter(Vue v, int i, int n) {
+        Partie[] parties = v.montrees(i);
+        if (parties != null) {
+            for (Partie pt : parties) {
+                n = noter(n, pt.id);
+            }
+        }
+        return n;
     }
 
     private int noter(int n, int id) {
@@ -549,21 +598,46 @@ final class Moteur implements Listener {
         double hauteur = reg.modele().hauteur();
         boolean autorise = (edition || v.droit) && cm != null;
         Etat etat = v.etat;
+        boolean eclosion = v.eclosion;
+        v.eclosion = false;
+        // l'étoile du jour se montre à la place de sa pièce à celui qui en est tout près et ne l'a pas encore prise
+        boolean pres = autorise && !edition && etoile != null && etoile.monde == w && etat.etoileJour != plugin.memoire().jour
+                && distance2(etoile, hauteur, v) <= carre(reg.etoile().distance() + (v.vus.get(Etoile.NUMERO) ? MARGE_ETOILE : 0));
 
-        // celles qu'il ne voit plus
+        // celles qu'il ne voit plus, ou plus de la même façon
         int n = 0;
+        List<Object> lot = null;
         for (int i = v.nombre - 1; i >= 0; i--) {
             Piece p = v.liste[i];
-            boolean garder = autorise && p.vivante && p.monde == w && p.parties != null && (edition || !etat.collectees.get(p.id))
-                    && distance2(p, hauteur, v) <= limite * limite;
+            boolean garder;
+            if (p == etoile) {
+                garder = pres;
+            } else {
+                garder = autorise && p.vivante && p.monde == w && p.parties != null && (edition || etat.presente(p.id))
+                        && !(pres && p.id == plugin.memoire().piece) && distance2(p, hauteur, v) <= limite * limite;
+                byte allure = garder ? allure(v, p) : v.allure[i];
+                if (allure != v.allure[i]) {
+                    if (allure == Vue.HABIT || v.allure[i] == Vue.HABIT) {
+                        // d'autres displays : elle s'en va et revient plus bas sous sa nouvelle allure
+                        garder = false;
+                    } else {
+                        v.allure[i] = allure;
+                        for (Partie pt : p.parties) {
+                            Object o = pt.objet(allure == Vue.EMERAUDE);
+                            if (o != null) {
+                                if (lot == null) {
+                                    lot = new ArrayList<>(16);
+                                }
+                                lot.add(o);
+                            }
+                        }
+                    }
+                }
+            }
             if (!garder) {
-                if (p.parties != null) {
-                    for (Partie pt : p.parties) {
-                        n = noter(n, pt.id);
-                    }
-                    if (edition && p.etiquette != null) {
-                        n = noter(n, p.etiquette.id);
-                    }
+                n = noter(v, i, n);
+                if (edition && p.etiquette != null) {
+                    n = noter(n, p.etiquette.id);
                 }
                 v.retirer(i);
             }
@@ -575,8 +649,7 @@ final class Moteur implements Listener {
         if (!autorise) {
             return;
         }
-        List<Object> lot = null;
-        boolean objets = false;
+        boolean objets = false, grossit = false;
         int pose = pas.actif() ? pas.apparition(tick, DELAI_MOUVEMENT) : 0;
         // celles qu'il a reçues avant un doute : une pièce renvoyée sous le même numéro remplace l'ancienne chez lui
         if (v.doute > 0) {
@@ -585,7 +658,7 @@ final class Moteur implements Listener {
                     if (lot == null) {
                         lot = new ArrayList<>(16);
                     }
-                    objets |= emettre(v, v.liste[i], lot, false, pose);
+                    objets |= emettre(v, i, lot, false, pose);
                     v.apparu[i] = tick;
                     v.grandit[i] = false;
                 }
@@ -611,7 +684,8 @@ final class Moteur implements Listener {
             for (int cz = minZ; cz <= maxZ; cz++) {
                 for (int i = g.premier(cx, cz); i >= 0; i = g.suivant(i)) {
                     Piece p = cm.pieces[i];
-                    if (!p.vivante || v.vus.get(p.id) || (!edition && etat.collectees.get(p.id)) || distance2(p, hauteur, v) > portee * portee) {
+                    if (!p.vivante || v.vus.get(p.id) || (!edition && !etat.presente(p.id)) || pres && p.id == plugin.memoire().piece
+                            || distance2(p, hauteur, v) > portee * portee) {
                         continue;
                     }
                     if (!v.joueur.isChunkSent(Chunk.getChunkKey((int) Math.floor(p.x) >> 4, (int) Math.floor(p.z) >> 4))) {
@@ -622,37 +696,63 @@ final class Moteur implements Listener {
                     if (lot == null) {
                         lot = new ArrayList<>(16);
                     }
-                    objets |= ajouter(v, p, lot, false, pose);
+                    objets |= ajouter(v, p, lot, eclosion, pose);
+                    grossit |= eclosion;
                 }
             }
         }
+        if (pres && !v.vus.get(Etoile.NUMERO)) {
+            if (lot == null) {
+                lot = new ArrayList<>(4);
+            }
+            objets |= ajouter(v, etoile, lot, true, pose);
+            grossit = true;
+        }
         if (lot != null) {
             envoyerLot(v, lot);
-            programmer(v, objets, false);
+            programmer(v, objets, grossit);
         }
+    }
+
+    private static double carre(double x) {
+        return x * x;
+    }
+
+    /**
+     * Sous quelle allure ce joueur voit la pièce, décidé avant que rien ne parte : son objet, deux ticks plus tard, est déjà le
+     * bon. Une ruée les montre toutes en émeraude ; sinon une pièce qui n'est pas sortie en émeraude porte l'habit du thème.
+     */
+    private byte allure(Vue v, Piece p) {
+        if (v.editeur != null || p.id == Etoile.NUMERO) {
+            return Vue.OR;
+        }
+        if (v.etat.enRuee() || emeraude(v, p)) {
+            return Vue.EMERAUDE;
+        }
+        return p.habit != null ? Vue.HABIT : Vue.OR;
     }
 
     /** Ajoute la pièce à la vue du joueur et ses paquets d'apparition à « lot » ; vrai si elle a un objet à envoyer après. */
     private boolean ajouter(Vue v, Piece p, List<Object> lot, boolean grossit, int pose) {
-        v.ajouter(p, tick, grossit && p.parties[0].croissance != null);
-        return emettre(v, p, lot, grossit, pose);
+        byte allure = allure(v, p);
+        Partie[] parties = allure == Vue.HABIT ? p.habit : p.parties;
+        v.ajouter(p, tick, grossit && parties[0].croissance != null, allure);
+        return emettre(v, v.nombre - 1, lot, grossit, pose);
     }
 
-    /** Les paquets d'apparition d'une pièce, sans toucher à la liste du joueur ; vrai si elle a un objet à envoyer après. */
-    private boolean emettre(Vue v, Piece p, List<Object> lot, boolean grossit, int pose) {
-        // émeraude ou non, c'est décidé avant que rien ne parte : son objet, deux ticks plus tard, est déjà le bon
-        boolean emeraude = emeraude(v, p);
+    /** Les paquets d'apparition de la pièce de rang « i », sans toucher à la liste du joueur ; vrai si elle a un objet à envoyer après. */
+    private boolean emettre(Vue v, int i, List<Object> lot, boolean grossit, int pose) {
         boolean objet = false;
-        for (Partie pt : p.parties) {
+        for (Partie pt : v.montrees(i)) {
             lot.add(pt.ajout(pose));
             Object d = grossit ? pt.donneesPetites : pt.donnees;
             if (d != null) {
                 lot.add(d);
             }
-            objet |= pt.objet(emeraude) != null;
+            objet |= pt.objet(v.allure[i] == Vue.EMERAUDE) != null;
         }
         if (v.editeur != null) {
-            numero(v, p, lot);
+            numero(v, v.liste[i], lot);
         }
         return objet;
     }
@@ -701,10 +801,8 @@ final class Moteur implements Listener {
         List<Object> lot = null;
         for (int i = 0; i < v.nombre; i++) {
             if (v.apparu[i] == spawn) {
-                Piece p = v.liste[i];
-                boolean emeraude = emeraude(v, p);
-                for (Partie pt : p.parties) {
-                    Object o = pt.objet(emeraude);
+                for (Partie pt : v.montrees(i)) {
+                    Object o = pt.objet(v.allure[i] == Vue.EMERAUDE);
                     if (o != null) {
                         if (lot == null) {
                             lot = new ArrayList<>(8);
@@ -733,7 +831,7 @@ final class Moteur implements Listener {
         List<Object> lot = null;
         for (int i = 0; i < v.nombre; i++) {
             if (v.apparu[i] == spawn && v.grandit[i]) {
-                for (Partie pt : v.liste[i].parties) {
+                for (Partie pt : v.montrees(i)) {
                     if (pt.croissance != null) {
                         if (lot == null) {
                             lot = new ArrayList<>(8);
@@ -753,7 +851,7 @@ final class Moteur implements Listener {
             if (v.apparu[i] + DELAI_MOUVEMENT > tick) {
                 continue;
             }
-            for (Partie pt : v.liste[i].parties) {
+            for (Partie pt : v.montrees(i)) {
                 if (lot == null) {
                     lot = new ArrayList<>(v.nombre * 2);
                 }
@@ -767,7 +865,8 @@ final class Moteur implements Listener {
     private void retours(Vue v, Reglages reg, long maintenant) {
         Etat etat = v.etat;
         int n = etat.retours(maintenant);
-        if (n == 0 || !v.joueur.isOnline() || v.carte == null || !v.droit || tick < v.pret) {
+        // pendant une ruée, toutes les pièces qu'il n'y a pas prises sont déjà là
+        if (n == 0 || etat.enRuee() || !v.joueur.isOnline() || v.carte == null || !v.droit || tick < v.pret) {
             return;
         }
         Location l = v.joueur.getLocation(tampon);
@@ -781,7 +880,7 @@ final class Moteur implements Listener {
         for (int i = 0; i < n; i++) {
             Piece p = carte.parNumero.get(etat.revenues[i]);
             if (p == null || !p.vivante || p.monde != l.getWorld() || p.parties == null || v.vus.get(p.id)
-                    || distance2(p, hauteur, v) > portee * portee) {
+                    || v.vus.get(Etoile.NUMERO) && p.id == plugin.memoire().piece || distance2(p, hauteur, v) > portee * portee) {
                 continue;
             }
             if (lot == null) {
@@ -829,29 +928,35 @@ final class Moteur implements Listener {
         int minZ = g.cellule(Math.min(z0, z1) - r), maxZ = g.cellule(Math.max(z0, z1) + r);
         double bas = Math.min(y0, y1) - prise.enDessous(), haut = Math.max(y0, y1) + prise.auDessus();
         double hauteur = reg.modele().hauteur();
-        double sx = x1 - x0, sz = z1 - z0, longueur2 = sx * sx + sz * sz;
+        double sx = x1 - x0, sz = z1 - z0;
+        if (etoile != null && v.vus.get(Etoile.NUMERO) && v.etat.etoileJour != plugin.memoire().jour && etoile.monde == l.getWorld()
+                && touche(etoile, x0, z0, sx, sz, r, bas, haut, hauteur) && peutRamasser(v.joueur)) {
+            prendreEtoile(v, reg, maintenant);
+            // ce qu'il voit change entièrement : la suite au prochain contrôle
+            return;
+        }
         for (int cx = minX; cx <= maxX; cx++) {
             for (int cz = minZ; cz <= maxZ; cz++) {
                 for (int i = g.premier(cx, cz); i >= 0; i = g.suivant(i)) {
                     Piece p = cm.pieces[i];
-                    if (!v.vus.get(p.id)) {
-                        continue;
-                    }
-                    double t = longueur2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - x0) * sx + (p.z - z0) * sz) / longueur2));
-                    double ex = x0 + t * sx - p.x, ez = z0 + t * sz - p.z;
-                    if (ex * ex + ez * ez > r * r) {
-                        continue;
-                    }
-                    double centre = p.y + hauteur;
-                    if (centre < bas || centre > haut) {
-                        continue;
-                    }
-                    if (peutRamasser(v.joueur)) {
+                    if (v.vus.get(p.id) && touche(p, x0, z0, sx, sz, r, bas, haut, hauteur) && peutRamasser(v.joueur)) {
                         ramasserPiece(v, p, reg, maintenant, l, sx, sz);
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Le trajet parti de (x0, z0) et long de (sx, sz) passe-t-il à moins de « r » du centre de la pièce, à une hauteur que le
+     * corps du joueur atteint (de « bas » à « haut ») ?
+     */
+    static boolean touche(Piece p, double x0, double z0, double sx, double sz, double r, double bas, double haut, double hauteur) {
+        double longueur2 = sx * sx + sz * sz;
+        double t = longueur2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - x0) * sx + (p.z - z0) * sz) / longueur2));
+        double ex = x0 + t * sx - p.x, ez = z0 + t * sz - p.z;
+        double centre = p.y + hauteur;
+        return ex * ex + ez * ez <= r * r && centre >= bas && centre <= haut;
     }
 
     /**
@@ -893,20 +998,21 @@ final class Moteur implements Listener {
         Player joueur = v.joueur;
         Etat etat = v.etat;
         Textes textes = plugin.textes();
-        // ce qu'il voit, tiré avant que la pièce lui soit montrée ; ramassée, elle l'oublie (Etat.ajouter)
-        boolean emeraude = emeraude(v, p);
-        Reglages.Emeraude em = reg.emeraude();
-
         int i = v.index(p);
-        if (i >= 0) {
-            int n = 0;
-            for (Partie pt : p.parties) {
-                n = noter(n, pt.id);
-            }
-            v.retirer(i);
-            envoyer(v, pont.retrait(java.util.Arrays.copyOf(ids, n)));
+        if (i < 0) {
+            return;
         }
+        // ce qu'il voit, décidé avant que la pièce lui soit montrée ; ramassée, elle l'oublie (Etat.ajouter)
+        byte allure = v.allure[i];
+        boolean emeraude = allure == Vue.EMERAUDE;
+        Reglages.Emeraude em = reg.emeraude();
+        int n = noter(v, i, 0);
+        v.retirer(i);
+        envoyer(v, pont.retrait(java.util.Arrays.copyOf(ids, n)));
         etat.ajouter(p.id, maintenant + reg.reapparition() * 1000L);
+        if (etat.enRuee()) {
+            etat.prises.set(p.id);
+        }
 
         int rang = Serie.rang(etat.rang, etat.dernierMs, maintenant, Math.round(reg.suite().delai() * 1000));
         etat.rang = rang;
@@ -919,12 +1025,13 @@ final class Moteur implements Listener {
             pdc.set(cleEmeraudes, PersistentDataType.INTEGER, etat.emeraudes);
         }
 
-        // une pièce émeraude a son son, qui monte de même dans une série ; sans nom, c'est celui des pièces d'or
-        Reglages.Son son = emeraude && !em.son().nom().isEmpty() ? em.son() : reg.son();
+        // une pièce émeraude ou d'une fête a son son, qui monte de même dans une série ; sans nom, c'est celui des pièces d'or
+        boolean habit = allure == Vue.HABIT && theme != null;
+        Reglages.Son son = emeraude && !em.son().nom().isEmpty() ? em.son() : habit ? theme.son() : reg.son();
         jouer(joueur, son, Serie.hauteur(son.hauteur(), reg.suite().demiTons(), rang));
 
         double cx = p.x, cy = p.y + reg.modele().hauteur(), cz = p.z;
-        Reglages.Particule part = emeraude ? em.particule() : reg.retour().particule();
+        Reglages.Particule part = emeraude ? em.particule() : habit ? theme.particule() : reg.retour().particule();
         Reglages.Texte style = reg.retour().texte();
         // le texte et les particules naissent devant le joueur, dans le sens où il va, s'il le demande ; sinon sur la pièce
         double tx = cx, ty = cy + style.hauteur(), tz = cz, qx = cx, qz = cz;
@@ -948,6 +1055,7 @@ final class Moteur implements Listener {
             joueur.spawnParticle(part.type(), qx, cy, qz, part.nombre(), part.etalement(), part.etalement(), part.etalement(), part.vitesse());
         }
         double gain = emeraude ? em.argent(reg.gain().argent()) : reg.gain().argent();
+        etat.compter(rang > 0, gain);
         String argent = Textes.montant(gain), serie = Integer.toString(rang + 1);
         String flottant;
         if (emeraude) {
@@ -967,11 +1075,25 @@ final class Moteur implements Listener {
                 flottant = flottant.isEmpty() ? ligne : flottant + "\n" + ligne;
             }
         }
+        int monnaie = theme == null || theme.monnaie() == null ? 0 : monnaie(v, reg, theme.monnaie());
+        if (monnaie > 0) {
+            // un peu de la monnaie de l'évènement : une ligne de plus, dans sa couleur
+            String ligne = textes.texte("flottant.monnaie." + theme.id(), "montant", Integer.toString(monnaie), "s", monnaie > 1 ? "s" : "");
+            if (!ligne.isEmpty()) {
+                flottant = flottant.isEmpty() ? ligne : flottant + "\n" + ligne;
+            }
+        }
         if (flottants != null && !flottant.isEmpty()) {
             List<Object> lot = new ArrayList<>(2);
             // le jeu pose le texte sur sa base et le fait grandir vers le haut : la ligne de plus prend la place du gain, qui
             // monte d'une ligne. Le bas du texte reste où il est : il passe au-dessus de la caméra d'un joueur qui le rattrape.
+            if (etat.enRuee() && v.dernierGain != null && tick < v.dernierGainFin) {
+                // en pleine ruée les gains se suivent de trop près : le nouveau prend la place de l'ancien au lieu de s'y mêler
+                lot.add(v.dernierGain.fin);
+            }
             Flottants.Entree e = flottants.prendre(flottant, tx, ty, tz, lot);
+            v.dernierGain = e;
+            v.dernierGainFin = tick + style.duree();
             envoyerLot(v, lot);
             mouvements.add(new Tache(tick + DELAI_MOUVEMENT, v, Genre.MONTER, tick, e));
             fins.add(new Tache(tick + style.duree(), v, Genre.FINIR, tick, e));
@@ -990,18 +1112,289 @@ final class Moteur implements Listener {
         }
 
         plugin.payer(joueur, gain);
-        for (String c : reg.gain().commandes()) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
-        }
+        lancer(joueur, reg.gain().commandes(), 0);
         if (emeraude) {
-            for (String c : em.commandes()) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
-            }
+            lancer(joueur, em.commandes(), 0);
         }
         if (auPalier) {
-            for (String c : palier.commandes()) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()));
+            lancer(joueur, palier.commandes(), 0);
+        }
+        if (monnaie > 0) {
+            lancer(joueur, theme.monnaie().commandes(), monnaie);
+        }
+        if (etat.enRuee()) {
+            barreRuee(v, reg, maintenant);
+        }
+    }
+
+    /** Des commandes de la configuration, lancées par la console pour ce joueur. */
+    private static void lancer(Player joueur, List<String> commandes, int montant) {
+        for (String c : commandes) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", joueur.getName()).replace("%montant%", Integer.toString(montant)));
+        }
+    }
+
+    /**
+     * La monnaie d'évènement que donne cette pièce, 0 le plus souvent : un tirage par pièce, dans la limite du jour, et
+     * seulement tant que les conditions du thème sont vraies pour le joueur. Elles ne sont lues que quand le tirage est bon.
+     */
+    private int monnaie(Vue v, Reglages reg, Reglages.Monnaie m) {
+        if (m.chance() <= 0 || hasard.nextDouble() * 100 >= m.chance()) {
+            return 0;
+        }
+        long jour = jour(reg);
+        int montant = Math.min(hasard.nextInt(m.min(), m.max() + 1), v.etat.monnaieRestante(jour, m.plafond()));
+        if (montant <= 0) {
+            return 0;
+        }
+        for (Condition c : m.si()) {
+            if (!c.vraie(texte -> plugin.placeholders(v.joueur, texte))) {
+                return 0;
             }
+        }
+        v.etat.recevoirMonnaie(jour, montant);
+        PersistentDataContainer pdc = v.joueur.getPersistentDataContainer();
+        pdc.set(cleMonnaie, PersistentDataType.INTEGER, v.etat.monnaie);
+        pdc.set(cleMonnaieJour, PersistentDataType.LONG, v.etat.monnaieJour);
+        return montant;
+    }
+
+    // ------------------------------------------------------------------ total d'une série, étoile et ruée
+
+    /** La série s'est arrêtée : la barre d'action dit une fois ce qu'elle a rapporté, si elle était assez longue. */
+    private void finirSerie(Vue v, Reglages reg) {
+        Etat etat = v.etat;
+        int pieces = etat.seriePieces;
+        double argent = etat.serieArgent;
+        etat.fermerSerie();
+        Reglages.Total total = reg.suite().total();
+        if (total.des() > 0 && pieces >= total.des()) {
+            ecrire(v, compte("serie.total", pieces, argent), total.duree());
+            jouer(v.joueur, total.son(), total.son().hauteur());
+        }
+    }
+
+    /** Un texte qui donne un nombre de pièces et leur argent. */
+    private String compte(String cle, int pieces, double argent, String... autres) {
+        String texte = plugin.textes().texte(cle, "pieces", Integer.toString(pieces), "s", pieces > 1 ? "s" : "", "argent", Textes.nombre(argent));
+        for (int i = 0; i + 1 < autres.length; i += 2) {
+            texte = texte.replace("{" + autres[i] + "}", autres[i + 1]);
+        }
+        return texte;
+    }
+
+    /** Écrit dans la barre d'action, pour « duree » ticks. Un texte vide n'écrit rien. */
+    private void ecrire(Vue v, String texte, int duree) {
+        v.barre = null;
+        if (texte.isEmpty() || duree <= 0) {
+            return;
+        }
+        Component c = Textes.composant(texte);
+        v.joueur.sendActionBar(c);
+        if (duree > TICKS_BARRE) {
+            v.barre = c;
+            v.barreFin = tick + duree;
+            v.barreProchaine = Math.min(tick + 40, v.barreFin - TICKS_BARRE);
+        }
+    }
+
+    /** Renvoie ce qui doit encore rester dans la barre d'action ; le dernier envoi s'efface au bon moment. */
+    private void tenirBarre(Vue v) {
+        v.joueur.sendActionBar(v.barre);
+        if (tick >= v.barreFin - TICKS_BARRE) {
+            v.barre = null;
+        } else {
+            v.barreProchaine = Math.min(tick + 40, v.barreFin - TICKS_BARRE);
+        }
+    }
+
+    /** Les particules autour de l'étoile, pour celui qui la voit. */
+    private void scintiller(Vue v, Reglages.Eclat e, double hauteur) {
+        if (e.nombre() > 0 && (tick + v.tour) % e.periode() == 0) {
+            v.joueur.spawnParticle(e.type(), etoile.x, etoile.y + hauteur, etoile.z, e.nombre(), e.etalement(), e.etalement(), e.etalement(), e.vitesse());
+        }
+    }
+
+    /**
+     * Le joueur prend l'étoile du jour. C'est noté dans ses données avant que rien ne soit donné : il ne peut pas la prendre
+     * deux fois, même en revenant ou après un redémarrage.
+     */
+    private void prendreEtoile(Vue v, Reglages reg, long maintenant) {
+        Player joueur = v.joueur;
+        Reglages.Etoile e = reg.etoile();
+        Memoire m = plugin.memoire();
+        v.etat.etoileJour = m.jour;
+        joueur.getPersistentDataContainer().set(cleEtoile, PersistentDataType.LONG, m.jour);
+        m.prises++;
+        plugin.retenir();
+        v.aRevoir = true;
+
+        jouer(joueur, e.son(), e.son().hauteur());
+        Reglages.Effet gerbe = e.gerbe();
+        if (gerbe.nombre() > 0) {
+            joueur.spawnParticle(gerbe.type(), etoile.x, etoile.y + reg.modele().hauteur(), etoile.z, gerbe.nombre(), gerbe.etalement(),
+                    gerbe.etalement(), gerbe.etalement(), gerbe.vitesse());
+        }
+        plugin.textes().envoyer(joueur, "etoile");
+        if (e.permission().isEmpty() || joueur.hasPermission(e.permission())) {
+            lancer(joueur, e.commandes(), 0);
+        }
+        if (reg.ruee().duree() > 0) {
+            v.etat.commencerRuee(maintenant + reg.ruee().duree() * 1000L, m.piece);
+            v.eclosion = true;
+            v.rueeSeconde = -1;
+            String duree = Integer.toString(reg.ruee().duree());
+            Reglages.Ruee r = reg.ruee();
+            titre(joueur, plugin.textes().texte("ruee.titre", "secondes", duree), plugin.textes().texte("ruee.sous-titre", "secondes", duree),
+                    r.titreApparition(), r.titreDuree(), r.titreDisparition());
+            barreRuee(v, reg, maintenant);
+        }
+    }
+
+    private static void titre(Player joueur, String titre, String sousTitre, int apparition, int duree, int disparition) {
+        if (duree > 0 && !(titre.isEmpty() && sousTitre.isEmpty())) {
+            joueur.showTitle(Title.title(Textes.composant(titre), Textes.composant(sousTitre),
+                    Title.Times.times(Duration.ofMillis(apparition * 50L), Duration.ofMillis(duree * 50L), Duration.ofMillis(disparition * 50L))));
+        }
+    }
+
+    /** Une ruée en cours, à chaque tick : le compte à rebours change une fois par seconde, puis tout redevient comme avant. */
+    private void ruee(Vue v, Reglages reg, long maintenant) {
+        long reste = v.etat.rueeFinMs - maintenant;
+        if (reste > 0) {
+            if (v.carte == null) {
+                // parti dans un monde sans pièces : s'il revient à temps, sa ruée court toujours
+                cacherRuee(v);
+            } else if (secondes(reste) != v.rueeSeconde || v.ruee == null) {
+                barreRuee(v, reg, maintenant);
+                if (v.rueeSeconde <= reg.ruee().decompte()) {
+                    jouer(v.joueur, reg.ruee().sonDecompte(), reg.ruee().sonDecompte().hauteur());
+                }
+            }
+            return;
+        }
+        int pieces = v.etat.rueePieces;
+        double argent = v.etat.rueeArgent;
+        v.etat.finirRuee();
+        v.aRevoir = true;
+        String texte = compte("ruee.fin", pieces, argent);
+        if (v.rueeSeconde == 0 || pieces == 0 || texte.isEmpty() || reg.ruee().totalDuree() == 0) {
+            // revenu après la fin de sa ruée, ou rien ramassé : elle s'arrête sans bruit
+            cacherRuee(v);
+            return;
+        }
+        montrerRuee(v, texte, 1, reg.ruee().couleur());
+        v.rueeCache = tick + reg.ruee().totalDuree();
+        jouer(v.joueur, reg.ruee().sonFin(), reg.ruee().sonFin().hauteur());
+    }
+
+    private static int secondes(long ms) {
+        return (int) ((ms + 999) / 1000);
+    }
+
+    /**
+     * Le temps qui reste et ce que la ruée a déjà donné, dans une barre en haut de l'écran qui se vide avec le temps. Pas dans la
+     * barre d'action : les messages des autres plugins l'y cacheraient.
+     */
+    private void barreRuee(Vue v, Reglages reg, long maintenant) {
+        int reste = secondes(Math.max(0, v.etat.rueeFinMs - maintenant));
+        boolean fin = reste <= reg.ruee().decompte();
+        v.rueeSeconde = reste;
+        String texte = compte(fin ? "ruee.barre-fin" : "ruee.barre", v.etat.rueePieces, v.etat.rueeArgent, "secondes", Integer.toString(reste));
+        if (!texte.isEmpty()) {
+            montrerRuee(v, texte, Math.min(1f, reste / (float) Math.max(1, reg.ruee().duree())), fin ? reg.ruee().couleurFin() : reg.ruee().couleur());
+        }
+    }
+
+    private static void montrerRuee(Vue v, String texte, float part, BossBar.Color couleur) {
+        Component c = Textes.composant(texte);
+        if (v.ruee == null) {
+            v.ruee = BossBar.bossBar(c, part, couleur, BossBar.Overlay.PROGRESS);
+            v.joueur.showBossBar(v.ruee);
+        } else {
+            v.ruee.name(c).progress(part).color(couleur);
+        }
+    }
+
+    private static void cacherRuee(Vue v) {
+        if (v.ruee != null) {
+            v.joueur.hideBossBar(v.ruee);
+            v.ruee = null;
+        }
+    }
+
+    /** Le jour de l'étoile et de la monnaie d'évènement : il change à etoile.heure. */
+    private static long jour(Reglages reg) {
+        return Etoile.jour(LocalDateTime.now(), reg.etoile().heure());
+    }
+
+    /**
+     * Met l'étoile du jour à sa place : celle d'une pièce posée, la même pour tous, tirée au sort une fois par jour et gardée
+     * dans etat.yml. Tirée de nouveau quand le jour change, quand sa pièce a disparu, ou quand un admin le demande
+     * (« autre »).
+     */
+    void placerEtoile(boolean autre) {
+        if (etoile != null) {
+            etoile.vivante = false;
+            etoile = null;
+        }
+        Reglages reg = plugin.reglages();
+        if (reg.etoile().active()) {
+            Memoire m = plugin.memoire();
+            long jour = jour(reg);
+            List<Integer> candidates = new ArrayList<>();
+            for (Piece p : registre.pieces.values()) {
+                if (p.parties != null && !reg.etoile().jamaisSur().contains(p.id)) {
+                    candidates.add(p.id);
+                }
+            }
+            if (m.jour != jour) {
+                m.jour = jour;
+                m.veille = m.piece;
+                m.prises = 0;
+                m.piece = Etoile.tirer(candidates, m.veille, hasard);
+                plugin.retenir();
+            } else if (autre || !candidates.contains(m.piece)) {
+                int place = Etoile.tirer(candidates, autre ? m.piece : m.veille, hasard);
+                if (place != m.piece) {
+                    m.piece = place;
+                    plugin.retenir();
+                }
+            }
+            Piece place = registre.piece(m.piece);
+            if (place != null && place.parties != null) {
+                etoile = new Piece(Etoile.NUMERO, place.nomMonde, place.x, place.y, place.z);
+                etoile.monde = place.monde;
+                etoile.parties = fabrique.etoile(etoile, place.monde);
+            }
+        }
+        for (Vue v : liste) {
+            v.aRevoir = true;
+        }
+    }
+
+    /** La pièce dont l'étoile du jour a pris la place ; null quand il n'y a pas d'étoile. */
+    Piece placeEtoile() {
+        return etoile == null ? null : registre.piece(plugin.memoire().piece);
+    }
+
+    /** Y a-t-il une étoile aujourd'hui ? Lu depuis n'importe quel fil. */
+    boolean etoileLa() {
+        return etoile != null;
+    }
+
+    /** A-t-il pris l'étoile du jour ? Lu depuis n'importe quel fil. */
+    boolean etoilePrise(Etat etat) {
+        return etat != null && etat.etoileJour == plugin.memoire().jour;
+    }
+
+    /** Habille les pièces de ce thème, ou leur rend leur allure (vide) : chez tous, tout de suite, et après un redémarrage. */
+    void habiller(String id) {
+        plugin.memoire().theme = id;
+        plugin.retenir();
+        refaire();
+        for (Vue v : liste) {
+            v.eclosion = true;
         }
     }
 
@@ -1036,7 +1429,8 @@ final class Moteur implements Listener {
         for (Vue v : liste) {
             detacher(v, true);
         }
-        fabrique = new Fabrique(pont, reg);
+        theme = plugin.theme();
+        fabrique = new Fabrique(pont, reg, theme);
         pas = fabrique.pas();
         World premier = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
         flottants = premier == null ? null : new Flottants(pont, premier, reg.retour().texte(), DELAI_MOUVEMENT, reg.modele());
@@ -1047,6 +1441,7 @@ final class Moteur implements Listener {
         for (Etat e : etats.values()) {
             e.reconcilier(carte);
         }
+        placerEtoile(false);
         version++;
         if (atelier != null) {
             atelier.refaire();
@@ -1058,6 +1453,7 @@ final class Moteur implements Listener {
         p.monde = monde;
         p.etiquette = null;
         p.parties = monde == null ? null : fabrique.construire(p, monde);
+        p.habit = monde == null ? null : fabrique.habiller(p, monde);
     }
 
     /** Range les pièces après en avoir posé ou retiré une ; les joueurs gardent ce qu'ils voient. */
@@ -1097,12 +1493,7 @@ final class Moteur implements Listener {
             if (i < 0) {
                 continue;
             }
-            int n = 0;
-            if (p.parties != null) {
-                for (Partie pt : p.parties) {
-                    n = noter(n, pt.id);
-                }
-            }
+            int n = noter(v, i, 0);
             if (v.editeur != null && p.etiquette != null) {
                 n = noter(n, p.etiquette.id);
             }
@@ -1116,6 +1507,10 @@ final class Moteur implements Listener {
         reconstruire();
         for (Etat e : etats.values()) {
             e.reconcilier(carte);
+        }
+        if (etoile != null && p.id == plugin.memoire().piece) {
+            // l'étoile était à cette place : elle va ailleurs
+            placerEtoile(false);
         }
     }
 
@@ -1156,8 +1551,8 @@ final class Moteur implements Listener {
     }
 
     /**
-     * Remet toutes les pièces d'un joueur. Leur allure est oubliée avec le reste : quand des pièces émeraude peuvent
-     * sortir, celles qu'il voit lui sont remontrées, tirées de nouveau, pour qu'il ramasse toujours ce qu'il voit.
+     * Remet toutes les pièces d'un joueur, et l'étoile du jour. Leur allure est oubliée avec le reste : celles qu'il voit lui
+     * sont remontrées au prochain passage, tirées de nouveau, et il ramasse toujours ce qu'il voit.
      */
     void oublier(UUID uuid) {
         Etat e = etats.get(uuid);
@@ -1166,18 +1561,16 @@ final class Moteur implements Listener {
         }
         Vue v = vues.get(uuid);
         if (v != null) {
-            if (v.editeur == null && plugin.reglages().emeraude().active()) {
-                detacher(v, v.joueur.isOnline());
-            }
+            v.joueur.getPersistentDataContainer().remove(cleEtoile);
             v.aRevoir = true;
         }
     }
 
-    /** Oublie les joueurs partis dont tout est revenu : leur état ne sert plus. */
+    /** Oublie les joueurs partis dont tout est revenu et dont la ruée est passée : leur état ne sert plus. */
     private void purger(long maintenant) {
         long delai = Math.round(plugin.reglages().suite().delai() * 1000);
         etats.values().removeIf(e -> e.departMs != 0 && e.fin() < maintenant && !Serie.enCours(e.dernierMs, maintenant, delai)
-                && !vues.containsKey(e.uuid));
+                && (!e.enRuee() || e.rueeFinMs < maintenant) && !vues.containsKey(e.uuid));
     }
 
     /**
@@ -1196,6 +1589,7 @@ final class Moteur implements Listener {
         for (Vue v : liste) {
             try {
                 detacher(v, true);
+                cacherRuee(v);
             } catch (RuntimeException e) {
                 // le joueur est peut-être déjà parti
             }

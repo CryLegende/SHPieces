@@ -4,8 +4,15 @@
 #
 # Des pièces posées dans le spawn, que les joueurs ramassent en marchant dessus. Chaque joueur a les siennes : une pièce
 # ramassée disparaît pour lui seul et lui revient après un délai, même s'il se déconnecte entre-temps. Ramasser plusieurs
-# pièces à la suite fait monter le son d'un cran à chaque pièce, et le gain qui s'affiche dit le rang dans la série. Une
-# pièce apparaît parfois en émeraude pour un joueur, au hasard, et rapporte plus (section emeraude).
+# pièces à la suite fait monter le son d'un cran à chaque pièce, le gain qui s'affiche dit le rang dans la série, et la
+# barre d'action en donne le total quand elle s'arrête. Une pièce apparaît parfois en émeraude pour un joueur, au hasard, et
+# rapporte plus (section emeraude).
+#
+# Chaque jour, une étoile se cache à la place d'une des pièces, la même pour tous (section etoile). Celui qui la trouve
+# déclenche une ruée : pendant une minute, toutes les pièces reviennent d'un coup pour lui, en émeraude (section ruee).
+#
+# Un thème habille les pièces le temps d'une fête, avec son son, ses particules et une petite chance de donner un peu de la
+# monnaie de l'évènement (section themes). Il s'allume et s'éteint par une commande.
 #
 # Les pièces sont des display envoyés par paquets aux seuls joueurs proches : le serveur ne garde aucune entité. La
 # rotation et le flottement sont un petit message par pas, que le jeu du joueur anime lui-même entre deux.
@@ -15,8 +22,9 @@
 # fantôme montre la place tant qu'on tient l'outil. Clic gauche : la pièce visée est retirée, le bloc n'est jamais cassé.
 # /shpieces undo défait le dernier geste. Chaque geste est écrit tout de suite dans pieces.yml et se voit en direct.
 #
-# Fichiers : config.yml (ce fichier), messages.yml (tous les textes), pieces.yml (les pièces, écrit par l'éditeur). Tout
-# se change sans toucher au code, puis /shpieces reload. Un fichier illisible ne change rien : le message nomme le fichier.
+# Fichiers : config.yml (ce fichier), messages.yml (tous les textes), pieces.yml (les pièces, écrit par l'éditeur), etat.yml
+# (le thème en cours et l'étoile du jour, écrit par le plugin). Tout se change sans toucher au code, puis /shpieces reload. Un
+# fichier illisible ne change rien : le message nomme le fichier.
 #
 # Commandes (/shpieces, réservées aux admins ; en console quand elles n'ont pas besoin d'une position) :
 #   /shpieces editor                    Active ou coupe le mode édition : l'outil, toutes les pièces et leur numéro.
@@ -24,20 +32,26 @@
 #   /shpieces tp <numéro>               Se téléporte à une pièce.
 #   /shpieces remove <numéro>           Retire une pièce par son numéro.
 #   /shpieces list                      Le nombre de pièces, et les plus proches avec leur numéro.
-#   /shpieces reset <joueur>            Remet toutes les pièces d'un joueur et sa série. Son total ne change pas.
+#   /shpieces theme                     Le thème en cours, et ceux qui existent.
+#   /shpieces theme <thème>             Habille les pièces de ce thème, jusqu'au prochain changement.
+#   /shpieces theme aucun [thème]       Rend leur allure aux pièces. Avec un nom, seulement si c'est ce thème qui est en cours.
+#   /shpieces star                      La pièce où se cache l'étoile du jour, et combien de joueurs l'ont prise.
+#   /shpieces star next                 Cache l'étoile du jour à la place d'une autre pièce.
+#   /shpieces reset <joueur>            Remet toutes les pièces d'un joueur, sa série et l'étoile du jour. Son total ne change pas.
 #   /shpieces info                      Pièces, joueurs suivis, éditeurs, temps pris par le plugin.
 #   /shpieces reload                    Relit config.yml, messages.yml et pieces.yml.
-#   « editeur » et « annuler » marchent aussi pour editor et undo.
+#   « editeur », « annuler » et « etoile » marchent aussi pour editor, undo et star.
 #
 # Permissions :
 #   shpieces.ramasser                   Ramasser les pièces (tous les joueurs).
 #   shpieces.admin                      Toutes les sous-commandes de /shpieces.
-#   shpieces.admin.<sous-commande>      editor, undo, tp, remove, list, reset, info, reload.
+#   shpieces.admin.<sous-commande>      editor, undo, tp, remove, list, theme, star, reset, info, reload.
 #
 # Placeholders (PlaceholderAPI) :
 #   %shpieces_total%                    Pièces ramassées depuis le début.
 #   %shpieces_emeraudes%                Pièces émeraude ramassées depuis le début.
 #   %shpieces_serie%                    Pièces de la série en cours, 0 si elle est finie.
+#   %shpieces_etoile%                   oui si le joueur a trouvé l'étoile du jour, non sinon, vide quand il n'y en a pas.
 #
 # Ramasser verse l'argent par Vault (SHCoins sur Opale) ; sans Vault, seules les commandes agissent.
 #
@@ -141,6 +155,17 @@ serie:
     - 9
     - 11
     - 12
+  # Quand une série s'arrête, la barre d'action dit une fois combien de pièces elle comptait et ce qu'elles ont rapporté
+  # (messages.yml, serie.total).
+  total:
+    # Pièces qu'il faut au moins dans la série ; 0 : jamais de total
+    des: 5
+    # Ticks pendant lesquels il reste écrit
+    duree: 80
+    son:
+      nom: block.amethyst_block.chime
+      volume: 0.8
+      hauteur: 1.2
 
 # Son d'une pièce ramassée, joué au joueur seul
 son:
@@ -223,6 +248,112 @@ emeraude:
     vitesse: 0.05
     # Distance devant le joueur, dans le sens où il va, où elle part ; 0 : à la place de la pièce
     devant: 0.8
+
+# L'étoile du jour : elle prend la place d'une des pièces, tirée au sort, la même pour tous et jamais celle de la veille. De loin
+# rien ne la distingue ; à celui qui passe tout près, elle se montre à la place de la pièce. Chaque joueur la prend une fois
+# par jour. Il reçoit alors le message « etoile » et les commandes ci-dessous, et sa ruée commence (section ruee).
+etoile:
+  active: true
+  # Heure à laquelle le jour change et l'étoile avec lui, de 0 à 23
+  heure: 6
+  # Distance à laquelle elle se montre à la place de la pièce
+  distance: 12
+  # Ses displays, comme ceux de affichage.pieces
+  pieces:
+    - objet: NETHER_STAR
+      transformation: FIXED
+      taille: 0.7
+  # Les particules autour d'elle, pour le joueur qui la voit
+  eclat:
+    type: END_ROD
+    nombre: 1
+    etalement: 0.25
+    vitesse: 0.01
+    # Ticks entre deux gerbes
+    periode: 14
+  # Le son et la gerbe quand il la prend
+  son:
+    nom: ui.toast.challenge_complete
+    volume: 0.5
+    hauteur: 1.0
+  particules:
+    type: END_ROD
+    nombre: 24
+    etalement: 0.3
+    vitesse: 0.08
+  # Numéros des pièces dont elle ne prend jamais la place, un par ligne avec un tiret : trop loin des autres pour une ruée,
+  # difficiles à atteindre... Aucun par défaut.
+  jamais-sur:
+  # Permission qu'il faut pour recevoir les commandes ; vide : tout le monde. Sans elle, le joueur a quand même sa ruée.
+  permission: ""
+  # Commandes lancées par la console quand un joueur la prend, sans « / ». %player% : le joueur. Aucune par défaut.
+  commandes:
+
+# La ruée de celui qui a pris l'étoile du jour : toutes les pièces reviennent d'un coup pour lui, en émeraude (section emeraude,
+# même quand sa chance vaut 0), avec un compte à rebours en haut de l'écran, puis le total de ce qu'il a ramassé. À la fin,
+# les pièces qu'il avait ramassées avant et n'a pas reprises repartent, et reviennent au moment prévu. Textes : messages.yml, ruee.
+ruee:
+  # Secondes ; 0 : l'étoile ne déclenche pas de ruée
+  duree: 60
+  # Sa barre en haut de l'écran, qui se vide avec le temps, et sa couleur des dernières secondes : PINK, BLUE, RED, GREEN, YELLOW,
+  # PURPLE ou WHITE
+  barre:
+    couleur: GREEN
+    couleur-fin: RED
+  # Les dernières secondes s'entendent
+  decompte:
+    secondes: 5
+    son:
+      nom: block.note_block.hat
+      volume: 0.7
+      hauteur: 1.6
+  # Le titre du début, en ticks ; duree 0 : pas de titre
+  titre:
+    apparition: 2
+    duree: 24
+    disparition: 8
+  # Le total de la fin : ticks pendant lesquels il reste écrit, et son
+  total:
+    duree: 120
+    son:
+      nom: entity.player.levelup
+      volume: 0.5
+      hauteur: 1.0
+
+# Les thèmes des fêtes, un bloc par thème, au nom de votre choix (minuscules, chiffres et tirets). /shpieces theme <nom> en allume
+# un, /shpieces theme aucun l'éteint. Il reste allumé après un redémarrage. Un thème change l'allure des pièces, pas ce qu'elles
+# rapportent ; les pièces émeraude, l'étoile et la ruée gardent la leur. Dans un thème :
+#   pieces        Ses displays, comme affichage.pieces. Trois au plus : chacun coûte un petit paquet par pas de rotation.
+#   son           Facultatif : nom, volume, hauteur. Il monte dans une série comme celui des autres pièces.
+#   particules    Facultatif : la gerbe du ramassage, comme retour.particules.
+#   monnaie       Facultatif : chaque pièce ramassée peut donner un peu de la monnaie de l'évènement.
+#     chance        En pour cent, par pièce
+#     min, max      Le montant, au hasard entre les deux
+#     plafond-jour  Au plus par joueur et par jour (le jour change à etoile.heure)
+#     si            Conditions lues par PlaceholderAPI pour le joueur, toutes vraies : « %placeholder% = valeur », « != », et
+#                   plusieurs valeurs possibles séparées par |. Vide : toujours.
+#     commandes     Lancées par la console, sans « / ». %player% : le joueur, %montant% : le montant
+#   La ligne qui l'annonce sous le gain est dans messages.yml (flottant.monnaie.<thème>).
+themes:
+  neige:
+    pieces:
+      - objet: SNOWBALL
+        transformation: FIXED
+        taille: 0.8
+    particules:
+      type: SNOWFLAKE
+      nombre: 10
+      etalement: 0.25
+      vitesse: 0.05
+      devant: 0.8
+    monnaie:
+      chance: 3
+      min: 1
+      max: 2
+      plafond-jour: 10
+      si:
+      commandes:
+        - points give %player% %montant%
 
 # Le mode édition (/shpieces editor). L'éditeur voit toutes les pièces, même celles qu'il a ramassées, avec leur numéro, et
 # n'en ramasse aucune. Le mode s'arrête par la commande, à la déconnexion, au changement de monde et à la mort.

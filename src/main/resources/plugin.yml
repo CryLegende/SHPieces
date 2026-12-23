@@ -11,7 +11,7 @@ softdepend:
 commands:
   shpieces:
     description: Administration de SHPieces.
-    usage: /<command> <editor|undo|tp|remove|list|reset|info|reload>
+    usage: /<command> <editor|undo|tp|remove|list|theme|star|reset|info|reload>
 
 permissions:
   shpieces.ramasser:
@@ -26,6 +26,8 @@ permissions:
       shpieces.admin.tp: true
       shpieces.admin.remove: true
       shpieces.admin.list: true
+      shpieces.admin.theme: true
+      shpieces.admin.star: true
       shpieces.admin.reset: true
       shpieces.admin.info: true
       shpieces.admin.reload: true
@@ -44,8 +46,14 @@ permissions:
   shpieces.admin.list:
     description: Le nombre de pièces et les plus proches.
     default: op
+  shpieces.admin.theme:
+    description: Habiller les pièces d'un thème, ou leur rendre leur allure.
+    default: op
+  shpieces.admin.star:
+    description: Voir où se cache l'étoile du jour, ou la changer de place.
+    default: op
   shpieces.admin.reset:
-    description: Remettre toutes les pièces d'un joueur.
+    description: Remettre toutes les pièces d'un joueur et l'étoile du jour.
     default: op
   shpieces.admin.info:
     description: Voir l'état et le temps pris par le plugin.

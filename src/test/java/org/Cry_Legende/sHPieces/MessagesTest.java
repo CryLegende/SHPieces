@@ -51,18 +51,19 @@ class MessagesTest {
     @Test
     void couleurDuTypeDansLePrefixe() {
         YamlConfiguration m = jar();
-        for (String cle : List.of("editeur-actif", "annule-pose", "annule-retrait", "retrait-ok", "reload-ok", "reset-ok", "tp-piece")) {
+        for (String cle : List.of("editeur-actif", "annule-pose", "annule-retrait", "retrait-ok", "reload-ok", "reset-ok", "tp-piece",
+                "theme-actif", "theme-aucun", "etoile")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &a&lSH"), cle);
         }
         for (String cle : List.of("usage", "usage-tp-piece", "etat", "info-cout", "info-pas", "liste-entete", "liste-proches", "editeur-coupe",
-                "editeur-fin", "annule-vide")) {
+                "editeur-fin", "annule-vide", "theme-etat", "theme-liste", "theme-vide", "theme-autre", "usage-star", "etoile-place", "etoile-aucune")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &e&lSH"), cle);
         }
         for (String cle : List.of("annule-disparue", "annule-occupe", "info-erreurs")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &6&lSH"), cle);
         }
         for (String cle : List.of("joueur-seulement", "editeur-plein", "pose-rien", "pose-sol", "pose-place", "pose-proche", "retrait-rien",
-                "numero-inconnu", "tp-monde", "reload-erreur", "joueur-inconnu", "info-arrete", "ecriture-pieces", "permission")) {
+                "numero-inconnu", "tp-monde", "reload-erreur", "joueur-inconnu", "info-arrete", "ecriture-pieces", "permission", "theme-inconnu")) {
             assertTrue(m.getString("chat." + cle).startsWith("&7&l« &c&lSH"), cle);
         }
     }
@@ -123,8 +124,8 @@ class MessagesTest {
         // la clé est le deuxième argument, écrite telle quelle
         Pattern envoyer = Pattern.compile("envoyer\\(\\s*[^,\"\\n]+,\\s*\"([a-z0-9-]+)\"");
         Pattern texte = Pattern.compile("(?:texte|lignes)\\(\"([a-z0-9.-]+)\"");
-        // les clés passées d'une méthode à l'autre : un refus, un usage, une fin de mode, un texte de barre
-        Pattern indirect = Pattern.compile("\"((?:pose|retrait|editeur|usage)-[a-z-]+|editeur\\.barre(?:-[a-z]+)?)\"");
+        // les clés passées d'une méthode à l'autre : un refus, un usage, une fin de mode, un thème, un texte de barre, un total
+        Pattern indirect = Pattern.compile("\"((?:pose|retrait|editeur|usage|theme)-[a-z-]+|(?:editeur\\.barre|serie\\.total|ruee\\.[a-z]+)(?:-[a-z]+)?)\"");
         Set<String> lues = new HashSet<>();
         try (Stream<Path> fichiers = Files.walk(Path.of("src/main/java"))) {
             // Reglages lit config.yml avec la même méthode : seul le reste lit messages.yml
@@ -134,7 +135,10 @@ class MessagesTest {
                     lues.add("chat." + x.group(1));
                 }
                 for (Matcher x = texte.matcher(source); x.find(); ) {
-                    lues.add(x.group(1));
+                    // une clé qui finit par un point est suivie d'un nom de thème
+                    if (!x.group(1).endsWith(".")) {
+                        lues.add(x.group(1));
+                    }
                 }
                 for (Matcher x = indirect.matcher(source); x.find(); ) {
                     lues.add(x.group(1).contains(".") ? x.group(1) : "chat." + x.group(1));
@@ -147,7 +151,7 @@ class MessagesTest {
         }
         // et l'inverse : rien d'inutile dans messages.yml
         for (String cle : m.getKeys(true)) {
-            if ((m.isString(cle) || m.isList(cle)) && !lues.contains(cle)) {
+            if ((m.isString(cle) || m.isList(cle)) && !lues.contains(cle) && !cle.startsWith("flottant.monnaie.")) {
                 assertTrue(false, "messages.yml a « " + cle + " », que le code ne lit pas");
             }
         }

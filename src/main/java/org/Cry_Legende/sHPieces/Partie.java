@@ -49,9 +49,9 @@ final class Partie {
         this.mouvements = new Object[Math.max(1, pas.nombre)];
     }
 
-    /** Le paquet de l'objet que montre ce display, d'or ou d'émeraude ; null s'il n'y en a pas à envoyer. */
+    /** Le paquet de l'objet que montre ce display, d'or ou d'émeraude (d'or si l'autre manque) ; null s'il n'y en a pas à envoyer. */
     Object objet(boolean emeraude) {
-        return emeraude ? objetEmeraude : objet;
+        return emeraude && objetEmeraude != null ? objetEmeraude : objet;
     }
 
     /** Le paquet d'apparition dans la pose numéro « pose » de la rotation. */

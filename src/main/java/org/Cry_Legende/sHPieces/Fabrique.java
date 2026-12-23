@@ -25,39 +25,66 @@ import java.util.UUID;
 /** Fabrique les displays d'une pièce d'après la configuration, avec tous leurs paquets. */
 final class Fabrique {
 
+    /** Un modèle de pièce : ses displays, et l'objet que montre chacun. */
+    private record Dessin(List<Reglages.Partie> parties, List<ItemStack> objets) {
+        static Dessin de(List<Reglages.Partie> parties) {
+            return new Dessin(parties, parties.stream().map(Fabrique::objet).toList());
+        }
+    }
+
     private final Pont pont;
     private final Reglages reglages;
     private final Pas pas;
-    private final List<ItemStack> objets;
-    /** Les objets des mêmes displays pour une pièce émeraude ; vide quand les pièces émeraude sont coupées. */
+    private final Dessin piece, etoile;
+    /** Le dessin du thème en cours ; null sans thème. */
+    private final Dessin habit;
+    /** Les objets des displays de {@link #piece} pour une pièce émeraude ; vide quand aucune ne peut se voir. */
     private final List<ItemStack> emeraudes;
 
-    Fabrique(Pont pont, Reglages reglages) {
+    /** @param theme le thème en cours, null pour des pièces ordinaires */
+    Fabrique(Pont pont, Reglages reglages, Reglages.Theme theme) {
         this.pont = pont;
         this.reglages = reglages;
         this.pas = Pas.pour(reglages.rotation().tour());
-        this.objets = reglages.modele().parties().stream().map(Fabrique::objet).toList();
+        this.piece = Dessin.de(reglages.modele().parties());
+        this.etoile = Dessin.de(reglages.etoile().parties());
+        this.habit = theme == null ? null : Dessin.de(theme.parties());
         Reglages.Emeraude e = reglages.emeraude();
-        this.emeraudes = e.active() ? e.objets().stream().map(Fabrique::objet).toList() : List.of();
+        boolean vues = e.active() || reglages.etoile().active() && reglages.ruee().duree() > 0;
+        this.emeraudes = vues && e.objets().size() == piece.parties().size() ? e.objets().stream().map(Fabrique::objet).toList() : List.of();
     }
 
     Pas pas() {
         return pas;
     }
 
-    /** Les displays de la pièce, à sa position. */
-    Partie[] construire(Piece piece, World monde) {
+    /** Les displays de la pièce, à sa position : en or, et en émeraude par un autre objet sur les mêmes. */
+    Partie[] construire(Piece p, World monde) {
+        return construire(p, monde, piece, emeraudes);
+    }
+
+    /** Les displays de la pièce dans l'habit du thème ; null sans thème. */
+    Partie[] habiller(Piece p, World monde) {
+        return habit == null ? null : construire(p, monde, habit, List.of());
+    }
+
+    /** Les displays de l'étoile, à la place d'une pièce. */
+    Partie[] etoile(Piece p, World monde) {
+        return construire(p, monde, etoile, List.of());
+    }
+
+    private Partie[] construire(Piece piece, World monde, Dessin dessin, List<ItemStack> emeraudes) {
         Reglages.Modele m = reglages.modele();
         double cx = piece.x, cy = piece.y + m.hauteur(), cz = piece.z;
         double amplitude = pas.actif() && pont.montePuisTourne() ? reglages.rotation().flottement() : 0;
         int croissance = reglages.retour().croissance();
         float depart = reglages.retour().tailleDepart();
-        Partie[] parties = new Partie[m.parties().size()];
+        Partie[] parties = new Partie[dessin.parties().size()];
         for (int i = 0; i < parties.length; i++) {
-            Reglages.Partie p = m.parties().get(i);
+            Reglages.Partie p = dessin.parties().get(i);
             Affichage a = Affichage.objet(pont, monde, cx, cy, cz);
             ItemDisplay d = a.objet();
-            d.setItemStack(objets.get(i));
+            d.setItemStack(dessin.objets().get(i));
             d.setItemDisplayTransform(p.contexte());
             d.setBrightness(new Display.Brightness(m.luminositeBloc(), m.luminositeCiel()));
             d.setGlowing(false);
@@ -69,7 +96,7 @@ final class Fabrique {
             List<?>[] pleines = pont.separer(pont.valeurs(a.handle));
             Object objet = pleines[1].isEmpty() ? null : pont.donnees(a.id, pleines[1]);
             Object donnees = pleines[0].isEmpty() ? null : pont.donnees(a.id, pleines[0]);
-            Object emeraude = emeraude(a, i);
+            Object emeraude = i < emeraudes.size() ? emeraude(a, emeraudes.get(i), dessin.objets().get(i)) : null;
             Object petites = donnees, grossit = null;
             if (croissance > 0) {
                 d.setTransformation(pose(p, depart));
@@ -88,18 +115,15 @@ final class Fabrique {
     }
 
     /**
-     * Le paquet d'objet du display numéro « i » pour une pièce émeraude ; null quand elles sont coupées. Une pièce
-     * émeraude ne diffère que par cet objet : le display le prend le temps d'en tirer le paquet, puis reprend son objet
-     * d'or. À faire avant de lire ses changements, pour qu'aucun objet ne parte avec eux.
+     * Le paquet d'objet de ce display pour une pièce émeraude. Une pièce émeraude ne diffère que par cet objet : le display
+     * le prend le temps d'en tirer le paquet, puis reprend son objet d'or. À faire avant de lire ses changements, pour
+     * qu'aucun objet ne parte avec eux.
      */
-    private Object emeraude(Affichage a, int i) {
-        if (i >= emeraudes.size()) {
-            return null;
-        }
+    private Object emeraude(Affichage a, ItemStack vert, ItemStack or) {
         ItemDisplay d = a.objet();
-        d.setItemStack(emeraudes.get(i));
+        d.setItemStack(vert);
         List<?> objet = pont.separer(pont.valeurs(a.handle))[1];
-        d.setItemStack(objets.get(i));
+        d.setItemStack(or);
         return objet.isEmpty() ? null : pont.donnees(a.id, objet);
     }
 
@@ -148,7 +172,7 @@ final class Fabrique {
             Reglages.Partie p = m.parties().get(i);
             Affichage a = Affichage.objet(pont, monde, 0, 0, 0);
             ItemDisplay d = a.objet();
-            d.setItemStack(objets.get(i));
+            d.setItemStack(piece.objets().get(i));
             d.setItemDisplayTransform(p.contexte());
             d.setBrightness(new Display.Brightness(m.luminositeBloc(), m.luminositeCiel()));
             d.setGlowing(ap.lueur());

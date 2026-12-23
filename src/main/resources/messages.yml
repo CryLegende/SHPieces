@@ -12,6 +12,8 @@ chat:
   piece: ""
   # À sa place pour une pièce émeraude (emeraude de config.yml), vide aussi. {argent} gain · {serie} rang dans la série
   piece-emeraude: ""
+  # Écrit au joueur qui prend l'étoile du jour, avant les commandes de etoile.commandes
+  etoile: "&7&l« &a&lSH &8&l» &aÉtoile du jour &8• &7trouvée !"
 
   # {sous-commandes} celles que l'émetteur peut utiliser, séparées par |
   usage: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces <{sous-commandes}>&7."
@@ -54,6 +56,20 @@ chat:
   liste-proches: "&7&l« &e&lSH &8&l» &7Les plus proches de toi, un clic pour y aller."
   liste-ligne: "&8  - &e#{numero} &7à &e{distance} &7bloc(s), en &e{x} {y} {z}"
 
+  # /shpieces theme. {theme} le thème · {themes} ceux de config.yml
+  theme-actif: "&7&l« &a&lSH &8&l» &7Les pièces portent le thème &a{theme}&7."
+  theme-aucun: "&7&l« &a&lSH &8&l» &7Les pièces ont leur &aallure ordinaire&7."
+  theme-autre: "&7&l« &e&lSH &8&l» &7Le thème &e{theme} &7n'est pas en cours, rien n'a changé."
+  theme-etat: "&7&l« &e&lSH &8&l» &7Thème en cours &e{theme}&7, à choisir parmi &e{themes}&7."
+  theme-liste: "&7&l« &e&lSH &8&l» &7Aucun thème en cours, à choisir parmi &e{themes}&7."
+  theme-vide: "&7&l« &e&lSH &8&l» &7Il n'y a &eaucun thème &7dans config.yml."
+  theme-inconnu: "&7&l« &c&lSH &8&l» &7Le thème &c{theme} &7n'existe pas, à choisir parmi &c{themes}&7."
+
+  # /shpieces star. {numero} la pièce dont elle a pris la place · {prises} combien de joueurs l'ont prise aujourd'hui
+  usage-star: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces star &7ou &e/shpieces star next&7."
+  etoile-place: "&7&l« &e&lSH &8&l» &7Étoile du jour sur la pièce &e#{numero}&7, prise &e{prises} &7fois."
+  etoile-aucune: "&7&l« &e&lSH &8&l» &7Il n'y a &epas d'étoile &7aujourd'hui."
+
   # {joueur} nom du joueur
   reset-ok: "&7&l« &a&lSH &8&l» &7Les pièces de &a{joueur} &7lui sont toutes revenues."
   joueur-inconnu: "&7&l« &c&lSH &8&l» &7Je ne connais pas le joueur &c{joueur}&7."
@@ -86,6 +102,26 @@ flottant:
   # {total} : le total atteint. Les placeholders de PlaceholderAPI y sont remplacés pour le joueur. Vide : pas de ligne de
   # plus.
   palier: "&b+1 exp de network%shnetworklevel_bonus_texte%"
+  # La ligne de plus d'une pièce qui donne un peu de la monnaie d'un évènement, une par thème (themes de config.yml).
+  # {montant} : ce que le joueur reçoit · {s} : un s dès deux
+  monnaie:
+    neige: "&b+{montant} Flocon{s} ❄"
+
+# Quand une série s'arrête (serie.total de config.yml), dans la barre d'action. {pieces} : ses pièces · {argent} : ce qu'elles ont
+# rapporté · {s} : un s dès deux pièces
+serie:
+  total: "&a{pieces} pièce{s} d'affilée &8• &a+{argent} SHCoins &7(/money)"
+
+# La ruée de celui qui prend l'étoile du jour (ruee de config.yml). {secondes} : ce qui reste (sa durée, dans le titre) · {pieces} :
+# les pièces ramassées depuis son début · {argent} : ce qu'elles ont rapporté · {s} : un s dès deux pièces
+ruee:
+  titre: "&a&lRuée !"
+  sous-titre: "&fToutes les pièces en &aémeraude&f, courez !"
+  # La barre en haut de l'écran pendant la ruée, puis pendant ses dernières secondes
+  barre: "&a&lRuée &f{secondes} s &8• &a{pieces} pièce{s} &8• &a+{argent} SHCoins"
+  barre-fin: "&c&lRuée &c{secondes} s &8• &a{pieces} pièce{s} &8• &a+{argent} SHCoins"
+  # Le total, à la fin
+  fin: "&a&lRuée finie &8• &a{pieces} pièce{s} &8• &a+{argent} SHCoins &7(/money)"
 
 # Barre d'action (retour.barre-d-action de config.yml) : {argent} · {serie}
 barre:

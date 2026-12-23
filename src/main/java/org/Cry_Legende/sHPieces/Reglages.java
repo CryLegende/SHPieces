@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHPieces;
 
+import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -9,9 +10,11 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -21,7 +24,7 @@ import java.util.function.Consumer;
  * Minecraft) n'arrête rien : il est signalé et seul ce réglage est laissé de côté.
  */
 record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise, Gain gain, Emeraude emeraude, Palier palier,
-                Suite suite, Son son, Retour retour, Edition edition, Liste liste) {
+                Suite suite, Son son, Retour retour, Etoile etoile, Ruee ruee, Map<String, Theme> themes, Edition edition, Liste liste) {
 
     /** Ce que les joueurs voient d'une pièce, et jusqu'où. */
     record Modele(double distance, double marge, int periode, int reprise, double hauteur, boolean bedrock, int luminositeBloc,
@@ -58,7 +61,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
     record Emeraude(double chance, double multiplicateur, List<String> commandes, List<Objet> objets, Son son,
                     Particule particule) {
 
-        /** Des pièces émeraude peuvent-elles sortir ? */
+        /** Une pièce peut-elle sortir en émeraude, au hasard ? */
         boolean active() {
             return chance > 0;
         }
@@ -81,7 +84,50 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         }
     }
 
-    record Suite(double delai, int[] demiTons) {
+    record Suite(double delai, int[] demiTons, Total total) {
+    }
+
+    /**
+     * Le total d'une série qui s'arrête, écrit une fois dans la barre d'action pendant « duree » ticks, dès « des » pièces
+     * (0 : jamais).
+     */
+    record Total(int des, int duree, Son son) {
+    }
+
+    /**
+     * L'étoile du jour. « heure » : quand change le jour ; « distance » : en blocs, d'où l'étoile se montre à la place de la
+     * pièce qui la cache ; « jamaisSur » : les pièces dont elle ne prend jamais la place ; « permission » : celle qu'il faut
+     * pour recevoir les « commandes » (vide : tout le monde).
+     */
+    record Etoile(boolean active, int heure, double distance, List<Partie> parties, Eclat eclat, Son son, Effet gerbe,
+                  Set<Integer> jamaisSur, String permission, List<String> commandes) {
+    }
+
+    /** Les particules autour de l'étoile, une gerbe toutes les « periode » ticks. */
+    record Eclat(Particle type, int nombre, double etalement, double vitesse, int periode) {
+    }
+
+    /**
+     * La ruée que déclenche l'étoile : « duree » en secondes (0 : pas de ruée), « decompte » : les dernières secondes qui
+     * s'entendent, les couleurs de sa barre en haut de l'écran (« couleurFin » : pendant ces dernières secondes), le titre en
+     * ticks, et la durée du total dans cette barre, en ticks.
+     */
+    record Ruee(int duree, int decompte, Son sonDecompte, BossBar.Color couleur, BossBar.Color couleurFin, int titreApparition, int titreDuree,
+                int titreDisparition, int totalDuree, Son sonFin) {
+    }
+
+    /**
+     * L'habit d'une fête : les displays de la pièce, le son et la gerbe du ramassage (ceux des autres pièces s'il n'en dit
+     * rien) et la monnaie de l'évènement (null : aucune).
+     */
+    record Theme(String id, List<Partie> parties, Son son, Particule particule, Monnaie monnaie) {
+    }
+
+    /**
+     * Un peu de la monnaie de l'évènement : « chance » en pour cent par pièce, de « min » à « max », « plafond » au plus par
+     * joueur et par jour, seulement quand les conditions « si » sont vraies.
+     */
+    record Monnaie(double chance, int min, int max, int plafond, List<Condition> si, List<String> commandes) {
     }
 
     /** Nom d'un son du jeu (vide : aucun), volume et hauteur de base. */
@@ -150,14 +196,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
     static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts, Consumer<String> avertir) {
         Lecteur l = new Lecteur(fichier, defauts, avertir);
 
-        List<Partie> parties = new ArrayList<>();
-        List<?> elements = l.liste("affichage.pieces");
-        for (int i = 0; i < elements.size(); i++) {
-            parties.add(partie(l, "affichage.pieces[" + (i + 1) + "]", elements.get(i)));
-        }
-        if (parties.isEmpty()) {
-            throw new IllegalArgumentException("« affichage.pieces » : au moins un élément");
-        }
+        List<Partie> parties = parties(l, "affichage.pieces");
         Modele modele = new Modele(l.reel("affichage.distance", 4, 128), l.reel("affichage.marge", 0, 32),
                 l.entier("affichage.periode", 2, 1200), l.entier("affichage.reprise", 0, 200), l.reel("affichage.hauteur", -2, 4), l.bool("affichage.bedrock"),
                 l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15), parties);
@@ -169,7 +208,17 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
 
         Gain gain = new Gain(l.reel("recompense.argent", 0, 1e9), commandes(l, "recompense.commandes"));
 
+        Ruee ruee = new Ruee(l.entier("ruee.duree", 0, 600), l.entier("ruee.decompte.secondes", 0, 60), son(l, "ruee.decompte.son"),
+                l.couleurBarre("ruee.barre.couleur"), l.couleurBarre("ruee.barre.couleur-fin"),
+                l.entier("ruee.titre.apparition", 0, 100), l.entier("ruee.titre.duree", 0, 200), l.entier("ruee.titre.disparition", 0, 100),
+                l.entier("ruee.total.duree", 0, 600), son(l, "ruee.total.son"));
+
+        Etoile etoile = etoile(l);
+
         Emeraude emeraude = emeraude(l, parties.size());
+        if (etoile.active() && ruee.duree() > 0 && emeraude.objets().size() != parties.size()) {
+            avertir.accept("config.yml : emeraude.objets n'a pas un élément par display de affichage.pieces, la ruée montre les pièces sous leur allure ordinaire");
+        }
 
         Palier palier = new Palier(l.entier("palier.tous-les", 0, 1_000_000), commandes(l, "palier.commandes"));
 
@@ -181,7 +230,8 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         for (int i = 0; i < demiTons.length; i++) {
             demiTons[i] = tons.get(i);
         }
-        Suite suite = new Suite(l.reel("serie.delai", 0.1, 600), demiTons);
+        Suite suite = new Suite(l.reel("serie.delai", 0.1, 600), demiTons,
+                new Total(l.entier("serie.total.des", 0, 1000), l.entier("serie.total.duree", 0, 600), son(l, "serie.total.son")));
 
         Son son = son(l, "son");
 
@@ -204,7 +254,74 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         Liste liste = new Liste(l.entier("liste.plus-proches", 0, 50));
 
         return new Reglages(modele, rotation, l.entier("reapparition", 1, 604800), prise, gain, emeraude, palier, suite, son, retour,
-                edition, liste);
+                etoile, ruee, themes(l, son, retour.particule()), edition, liste);
+    }
+
+    /** Une liste de displays : au moins un. */
+    private static List<Partie> parties(Lecteur l, String cle) {
+        List<Partie> parties = new ArrayList<>();
+        List<?> elements = l.liste(cle);
+        for (int i = 0; i < elements.size(); i++) {
+            parties.add(partie(l, cle + "[" + (i + 1) + "]", elements.get(i)));
+        }
+        if (parties.isEmpty()) {
+            throw new IllegalArgumentException("« " + cle + " » : au moins un élément");
+        }
+        return parties;
+    }
+
+    private static Etoile etoile(Lecteur l) {
+        Particle type = l.particule("etoile.eclat.type");
+        Eclat eclat = new Eclat(type, type == null ? 0 : l.entier("etoile.eclat.nombre", 0, 200), l.reel("etoile.eclat.etalement", 0, 2),
+                l.reel("etoile.eclat.vitesse", 0, 5), l.entier("etoile.eclat.periode", 1, 1200));
+        return new Etoile(l.bool("etoile.active"), l.entier("etoile.heure", 0, 23), l.reel("etoile.distance", 1, 128),
+                parties(l, "etoile.pieces"), eclat, son(l, "etoile.son"), effet(l, "etoile.particules"),
+                Set.copyOf(l.entiersFacultatifs("etoile.jamais-sur")), l.texte("etoile.permission").trim(), commandes(l, "etoile.commandes"));
+    }
+
+    /** La section themes du fichier du serveur ; ceux du jar ne sont qu'un exemple. */
+    private static Map<String, Theme> themes(Lecteur l, Son son, Particule particule) {
+        Map<String, Theme> themes = new LinkedHashMap<>();
+        for (String id : l.cles("themes")) {
+            String p = "themes." + id;
+            if (id.equalsIgnoreCase(SANS_THEME)) {
+                throw new IllegalArgumentException("« " + p + " » : « " + SANS_THEME + " » est le mot qui retire le thème, choisir un autre nom");
+            }
+            Particule gerbe = l.a(p + ".particules") ? particule(l, p + ".particules") : particule;
+            Monnaie monnaie = null;
+            if (l.a(p + ".monnaie")) {
+                String m = p + ".monnaie";
+                int min = l.entier(m + ".min", 1, 1_000_000), max = l.entier(m + ".max", 1, 1_000_000);
+                if (max < min) {
+                    throw new IllegalArgumentException("« " + m + ".max » : pas moins que « min »");
+                }
+                List<Condition> si = new ArrayList<>();
+                for (String ligne : l.textesFacultatifs(m + ".si")) {
+                    try {
+                        si.add(Condition.lire(ligne));
+                    } catch (IllegalArgumentException e) {
+                        throw new IllegalArgumentException("« " + m + ".si » : " + e.getMessage());
+                    }
+                }
+                monnaie = new Monnaie(l.reel(m + ".chance", 0, 100), min, max, l.entier(m + ".plafond-jour", 0, 1_000_000), si,
+                        commandes(l, m + ".commandes"));
+            }
+            themes.put(id, new Theme(id, parties(l, p + ".pieces"), l.a(p + ".son") ? son(l, p + ".son") : son, gerbe, monnaie));
+        }
+        return themes;
+    }
+
+    /** Le mot de /shpieces theme qui retire le thème. */
+    static final String SANS_THEME = "aucun";
+
+    /** Le thème de ce nom, sans tenir compte des majuscules ; null s'il n'existe pas. */
+    Theme theme(String id) {
+        for (Theme t : themes.values()) {
+            if (t.id().equalsIgnoreCase(id)) {
+                return t;
+            }
+        }
+        return null;
     }
 
     /**
@@ -400,6 +517,16 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             return String.valueOf(valeur(cle));
         }
 
+        /** Cette clé est-elle écrite dans le fichier du serveur ? */
+        boolean a(String cle) {
+            return fichier.isSet(cle) && fichier.get(cle) != null;
+        }
+
+        /** Les noms écrits sous cette section du fichier du serveur. */
+        Set<String> cles(String section) {
+            return fichier.get(section) instanceof org.bukkit.configuration.ConfigurationSection s && fichier.isSet(section) ? s.getKeys(false) : Set.of();
+        }
+
         List<?> liste(String cle) {
             if (valeur(cle) instanceof List<?> liste) {
                 return liste;
@@ -436,6 +563,11 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 }
             }
             return out;
+        }
+
+        /** Une liste de nombres entiers qui peut être vide, et alors écrite sans rien après les deux points. */
+        List<Integer> entiersFacultatifs(String cle) {
+            return fichier.get(cle) == null && defauts.get(cle) == null ? List.of() : entiers(cle);
         }
 
         /** Nom d'un son du jeu, ou vide. Seule sa forme est vérifiée : un son que le jeu ne connaît pas ne s'entend pas, c'est tout. */
@@ -510,6 +642,17 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 }
             }
             return null;
+        }
+
+        /** Une des couleurs que le jeu donne à une barre en haut de l'écran. */
+        BossBar.Color couleurBarre(String cle) {
+            String s = texte(cle).trim();
+            for (BossBar.Color c : BossBar.Color.values()) {
+                if (c.name().equalsIgnoreCase(s)) {
+                    return c;
+                }
+            }
+            throw new IllegalArgumentException("« " + cle + " » : PINK, BLUE, RED, GREEN, YELLOW, PURPLE ou WHITE, pas « " + s + " »");
         }
 
         Color couleur(String cle) {

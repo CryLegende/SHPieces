@@ -17,8 +17,10 @@ final class Piece {
     boolean vivante = true;
     /** Le monde, tant qu'il est chargé ; null sinon et la pièce est alors inerte. */
     World monde;
-    /** Ses displays, faits quand le monde est là. */
+    /** Ses displays, faits quand le monde est là : la pièce d'or, qui sert aussi de pièce émeraude. */
     Partie[] parties;
+    /** Ses displays dans l'habit du thème en cours ; null sans thème. */
+    Partie[] habit;
     /** Le numéro écrit au-dessus de la pièce pour un admin en mode édition ; fait à la première demande. */
     Etiquette etiquette;
 

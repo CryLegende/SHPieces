@@ -21,7 +21,8 @@ de passer dessus. Chaque joueur a les siennes.
   passe pas au travers. Pas de ramassage en spectateur, en vanish, ni sans la permission `shpieces.ramasser`.
 - **Par joueur** : une pièce ramassée disparaît pour lui seul et lui revient après `reapparition` secondes (300 par
   défaut), avec un petit effet (elle grossit depuis presque rien). Se déconnecter ne la fait pas revenir plus tôt : le
-  délai court pendant l'absence. Rien n'est écrit sur le disque, tout est oublié au redémarrage.
+  délai court pendant l'absence. Les pièces ramassées ne sont pas écrites sur le disque : elles sont toutes là après un
+  redémarrage.
 - **Récompense** : `recompense.argent` versé par Vault (50 SHCoins par défaut), plus des commandes console facultatives.
   Une série ne multiplie pas le gain.
 - **Palier** : chaque fois que le total d'un joueur atteint un multiple de `palier.tous-les` (5 par défaut), les commandes
@@ -29,7 +30,9 @@ de passer dessus. Chaque joueur a les siennes.
   une ligne de plus sous le gain (`flottant.palier` de `messages.yml`, « +1 exp de network » avec le bonus des cosmétiques),
   lue par PlaceholderAPI pour le joueur. Rien dans le chat. `/shpieces reset` ne remet pas le total à zéro.
 - **Série** : une pièce ramassée moins de `serie.delai` secondes après la précédente continue la série, et le son monte
-  d'un cran (la gamme majeure par défaut, `serie.demi-tons`). Après le délai, il repart de la note de départ.
+  d'un cran (la gamme majeure par défaut, `serie.demi-tons`). Après le délai, il repart de la note de départ, et une série
+  d'au moins `serie.total.des` pièces (5 par défaut, 0 : jamais) dit une fois son total dans la barre d'action (« 14 pièces
+  d'affilée • +700 SHCoins »).
 - **Retour immédiat** : la pièce disparaît, une petite gerbe de particules, et un texte (`+50 SHCoins`, `+50 SHCoins ×3`
   dans une série) qui monte et s'efface, sans fond, avec ombre, droit. Le son, les particules et le texte ne sont envoyés
   qu'au joueur qui ramasse. Le texte et les particules naissent devant lui, dans le sens où il va (son regard s'il est
@@ -49,6 +52,24 @@ de passer dessus. Chaque joueur a les siennes.
   retour) et tient jusqu'à ce qu'il la ramasse : s'éloigner, mourir, changer de monde, se déconnecter un moment ou un
   `/shpieces reload` qui garde la pièce ne le refont pas. Les tirages ne sont pas écrits sur le disque : un redémarrage
   les refait, comme `/shpieces reset`. L'éditeur et la pièce fantôme montrent toujours la pièce d'or.
+- **Étoile du jour** : chaque jour à `etoile.heure`, une étoile prend la place d'une des pièces posées, tirée au sort, la même
+  pour tous, jamais celle de la veille ni une de `etoile.jamais-sur`. De loin c'est une pièce comme les autres ; à moins de
+  `etoile.distance` blocs, celui qui ne l'a pas encore prise la voit briller. Chacun la prend une fois par jour (gardé dans les
+  données du joueur : ni une reconnexion ni un redémarrage ne la rendent). Elle lance `etoile.commandes`, pour ceux qui ont
+  `etoile.permission` si elle est remplie, et la ruée.
+- **Ruée** : pendant `ruee.duree` secondes (60 par défaut), toutes les pièces reviennent pour ce joueur, en émeraude, sauf celle
+  dont l'étoile avait pris la place. Une barre en haut de l'écran se vide avec le temps et donne ce qu'il a ramassé, les
+  dernières secondes s'entendent, puis le total s'affiche. À la fin, les pièces ramassées avant la ruée et pas reprises
+  repartent, et reviennent à l'heure prévue. Chaque pièce de la ruée paie comme une émeraude (`emeraude.multiplicateur`, `emeraude.commandes`), même quand
+  `emeraude.chance` vaut 0.
+- **Thèmes** : `/shpieces theme <nom>` habille toutes les pièces d'un thème de la section `themes` (objets, son, particules),
+  sans changer leur place, leur mouvement ni leur gain ; `/shpieces theme aucun` leur rend leur allure. Une pièce émeraude reste
+  une pièce émeraude. Le thème est gardé après un redémarrage. Une fête l'allume et l'éteint par ces deux commandes :
+  `/shpieces theme aucun <nom>` n'éteint que ce thème-là, pour ne rien enlever à celle qui vient d'ouvrir.
+- **Monnaie d'un évènement** : un thème peut donner, à la chance (`monnaie.chance`, en pour cent par pièce), un peu d'une monnaie,
+  entre `min` et `max`, au plus `plafond-jour` par joueur et par jour (le jour change à `etoile.heure`), par les commandes de son
+  choix (`%montant%`). `monnaie.si` pose des conditions sur des placeholders. Le texte du gain porte une ligne de plus,
+  `flottant.monnaie.<thème>` de `messages.yml`.
 
 Utilisé sur : **Opale**.
 
@@ -104,7 +125,10 @@ rangée de pièces.
   qui part déjà à part : chaque display a un second paquet d'objet, fait une fois avec les autres et le même pour tous les
   joueurs, envoyé à la place du premier à celui pour qui la pièce est émeraude. L'apparition, la rotation et la croissance
   ne changent pas. L'allure de la pièce est tirée avant que rien ne parte : le joueur ne voit jamais une pièce d'or devenir
-  verte. Avec `emeraude.chance` à 0, rien n'est tiré et aucun paquet de plus n'est fait.
+  verte. Avec `emeraude.chance` à 0, rien n'est tiré.
+- **Un thème et l'étoile non plus.** L'habit d'un thème remplace les displays de la pièce, il ne s'y ajoute pas ; l'étoile prend
+  la place de la sienne et n'est cherchée que chez ceux qui n'en sont pas loin. Les conditions d'une monnaie ne sont lues que
+  quand le tirage est bon.
 - **Flottement.** `rotation.flottement` fait monter et descendre la pièce, un aller-retour par tour, avec les mêmes
   paquets de pas. Mis à 0, la pièce reste à sa hauteur.
 - **Un seul travail par tick.** Une tâche, sur le fil principal. Un joueur est contrôlé un tick sur deux (ramassage,
@@ -132,10 +156,12 @@ rangée de pièces.
 | `%shpieces_total%` | Pièces ramassées depuis le début. |
 | `%shpieces_emeraudes%` | Pièces émeraude ramassées depuis le début. |
 | `%shpieces_serie%` | Pièces de la série en cours, 0 si elle est finie. |
+| `%shpieces_etoile%` | `oui` si le joueur a pris l'étoile du jour, `non` sinon ; vide quand il n'y a pas d'étoile. |
 
 ## Dépendances
 
-- Optionnelles : `Vault` (l'argent des pièces ; sans lui, seules les commandes agissent), `PlaceholderAPI`
+- Optionnelles : `Vault` (l'argent des pièces ; sans lui, seules les commandes agissent), `PlaceholderAPI` (les placeholders, le
+  texte du palier et les conditions des thèmes ; sans lui, une condition sur un placeholder est fausse)
 
 ## Commandes
 
@@ -149,7 +175,10 @@ sous-commandes marchent en console quand elles n'ont pas besoin d'une position.
 | `/shpieces tp <numéro>` | — | Se téléporte à une pièce. | `shpieces.admin.tp` |
 | `/shpieces remove <numéro>` | — | Retire une pièce par son numéro ; se défait avec `undo`. | `shpieces.admin.remove` |
 | `/shpieces list` | — | Le nombre de pièces par monde ; en jeu, les plus proches, un clic pour y aller. | `shpieces.admin.list` |
-| `/shpieces reset <joueur>` | — | Remet toutes les pièces d'un joueur et sa série. Son total reste. | `shpieces.admin.reset` |
+| `/shpieces theme [nom]` | — | Habille les pièces d'un thème de `config.yml` ; sans nom, dit lequel est en cours. | `shpieces.admin.theme` |
+| `/shpieces theme aucun [nom]` | — | Rend leur allure aux pièces ; avec un nom, seulement si c'est le thème en cours. | `shpieces.admin.theme` |
+| `/shpieces star [next]` | `/shpieces etoile` | Où est l'étoile du jour et combien de joueurs l'ont prise ; `next` la met ailleurs. | `shpieces.admin.star` |
+| `/shpieces reset <joueur>` | — | Remet toutes les pièces d'un joueur, sa série et l'étoile du jour. Son total reste. | `shpieces.admin.reset` |
 | `/shpieces info` | — | Pièces, joueurs suivis, éditeurs, temps pris par le plugin sur la dernière minute. | `shpieces.admin.info` |
 | `/shpieces reload` | — | Relit `config.yml`, `messages.yml` et `pieces.yml`. Un fichier illisible annule tout et est nommé. | `shpieces.admin.reload` |
 
@@ -158,12 +187,14 @@ sous-commandes marchent en console quand elles n'ont pas besoin d'une position.
 | Permission | Description | Par défaut |
 |---|---|---|
 | `shpieces.ramasser` | Voir et ramasser les pièces. | `true` |
-| `shpieces.admin` | Toute l'administration (parent des huit suivantes). | `op` |
+| `shpieces.admin` | Toute l'administration (parent des dix suivantes). | `op` |
 | `shpieces.admin.editor` | Le mode édition. | `op` |
 | `shpieces.admin.undo` | Défaire un geste. | `op` |
 | `shpieces.admin.tp` | Se téléporter à une pièce. | `op` |
 | `shpieces.admin.remove` | Retirer une pièce par son numéro. | `op` |
 | `shpieces.admin.list` | La liste des pièces. | `op` |
+| `shpieces.admin.theme` | Habiller les pièces d'un thème. | `op` |
+| `shpieces.admin.star` | Voir ou déplacer l'étoile du jour. | `op` |
 | `shpieces.admin.reset` | Remettre les pièces d'un joueur. | `op` |
 | `shpieces.admin.info` | Voir l'état et le coût du plugin. | `op` |
 | `shpieces.admin.reload` | Recharger les fichiers. | `op` |
@@ -176,7 +207,8 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 plugins/SHPieces/
 ├── <a href="src/main/resources/config.yml">config.yml</a>
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>
-└── pieces.yml   les pièces posées (écrit par l'éditeur)
+├── pieces.yml   les pièces posées (écrit par l'éditeur)
+└── etat.yml     le thème en cours et l'étoile du jour (écrit par le plugin)
 </pre>
 
 `config.yml` et `messages.yml` sont créés au premier démarrage. Une clé absente d'un fichier plus ancien que le jar prend la
@@ -207,6 +239,10 @@ transformation, la taille, le décalage et l'angle restent ceux de `affichage.pi
 faut autant d'éléments que de displays, sinon la lecture s'arrête et nomme `emeraude.objets`. Le jar n'en donne qu'un, une
 émeraude pour sa pépite d'or : une pièce de deux plaques de tête demande deux têtes. Un `emeraude.son.nom` vide garde le son
 des autres pièces.
+
+Un thème (`themes.<nom>`) et l'étoile (`etoile.pieces`) ont leur propre liste de displays, écrite comme `affichage.pieces`, avec
+autant d'éléments qu'on veut. Le jar donne un thème d'exemple, `neige` ; il ne s'ajoute jamais seul au fichier du serveur, pas plus
+qu'un thème retiré n'y revient. Un thème dont la section a disparu est éteint et signalé dans la console.
 
 ## Compilation
 

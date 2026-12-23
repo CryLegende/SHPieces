@@ -24,7 +24,8 @@ public final class SHPieces extends JavaPlugin {
     private volatile Textes textes;
     private Moteur moteur;
     private Atelier atelier;
-    private Ecriture ecriture;
+    private Ecriture ecriture, ecritureEtat;
+    private Memoire memoire;
     /** Pourquoi rien n'est affiché, quand le serveur n'expose pas ce qu'il faut ; null si tout va bien. */
     private String panne;
     private boolean vault;
@@ -43,12 +44,15 @@ public final class SHPieces extends JavaPlugin {
             reglages = lireReglages();
             textes = new Textes(lireTextes());
             registre = chargerPieces();
+            memoire = lireMemoire();
+            verifierThemes();
         } catch (RuntimeException | IOException e) {
             getLogger().severe("Configuration invalide, SHPieces s'arrête : " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         ecriture = new Ecriture(new File(getDataFolder(), "pieces.yml").toPath());
+        ecritureEtat = new Ecriture(new File(getDataFolder(), "etat.yml").toPath());
         Commandes commandes = new Commandes(this);
         PluginCommand c = getCommand("shpieces");
         c.setExecutor(commandes);
@@ -86,6 +90,48 @@ public final class SHPieces extends JavaPlugin {
             Ecriture.ecrire(pieces.toPath(), new Registre().ecrire());
         }
         return Registre.lire(lire("pieces.yml"));
+    }
+
+    /** etat.yml ; absent ou illisible, le plugin repart sans thème et tire une nouvelle étoile. */
+    private Memoire lireMemoire() {
+        if (!new File(getDataFolder(), "etat.yml").exists()) {
+            return new Memoire();
+        }
+        try {
+            return Memoire.lire(lire("etat.yml"));
+        } catch (IllegalArgumentException e) {
+            getLogger().warning(e.getMessage() + " : aucun thème en cours, une nouvelle étoile est tirée.");
+            return new Memoire();
+        }
+    }
+
+    /** Dit ce qui manque aux thèmes : le thème en cours retiré de config.yml, une monnaie sans texte pour l'annoncer. */
+    private void verifierThemes() {
+        if (!memoire.theme.isEmpty() && theme() == null) {
+            getLogger().warning("Le thème en cours « " + memoire.theme + " » n'est plus dans config.yml (themes) : pièces ordinaires.");
+        }
+        for (Reglages.Theme t : reglages.themes().values()) {
+            if (t.monnaie() != null && t.monnaie().chance() > 0 && textes.texte("flottant.monnaie." + t.id()).isEmpty()) {
+                getLogger().warning("Thème « " + t.id() + " » : messages.yml n'a pas de texte flottant.monnaie." + t.id()
+                        + ", le joueur ne verra pas la monnaie qu'il reçoit.");
+            }
+        }
+    }
+
+    Memoire memoire() {
+        return memoire;
+    }
+
+    /** Écrit etat.yml, hors du fil principal : après chaque changement de thème ou d'étoile. */
+    void retenir() {
+        if (ecritureEtat != null) {
+            ecritureEtat.demander(memoire.ecrire(), e -> getLogger().warning("etat.yml n'a pas pu être écrit : " + e.getMessage()));
+        }
+    }
+
+    /** Le thème en cours, null sans thème ou quand il n'est plus dans config.yml. */
+    Reglages.Theme theme() {
+        return memoire.theme.isEmpty() ? null : reglages.theme(memoire.theme);
     }
 
     /**
@@ -132,6 +178,9 @@ public final class SHPieces extends JavaPlugin {
         if (ecriture != null) {
             ecriture.fermer();
         }
+        if (ecritureEtat != null) {
+            ecritureEtat.fermer();
+        }
     }
 
     /**
@@ -161,6 +210,7 @@ public final class SHPieces extends JavaPlugin {
         Runnable appliquer = () -> {
             reglages = r;
             textes = t;
+            verifierThemes();
             if (moteur != null) {
                 moteur.appliquer(registre);
             }
@@ -237,12 +287,12 @@ public final class SHPieces extends JavaPlugin {
     }
 
     private Reglages lireReglages() {
-        Reglages r = Reglages.lire(charger("config.yml"), defauts("config.yml"), getLogger()::warning);
+        Reglages r = Reglages.lire(charger("config.yml", "themes"), defauts("config.yml"), getLogger()::warning);
         // ce que seul le serveur sait dire : un bloc qui n'existe pas en objet ne peut pas être montré ni tenu
-        for (Reglages.Partie p : r.modele().parties()) {
-            if (p.objet() != null && !p.objet().isItem()) {
-                throw new IllegalArgumentException("« affichage.pieces » : « " + p.objet() + " » n'est pas un objet que l'on peut tenir");
-            }
+        verifierObjets(r.modele().parties(), "affichage.pieces");
+        verifierObjets(r.etoile().parties(), "etoile.pieces");
+        for (Reglages.Theme t : r.themes().values()) {
+            verifierObjets(t.parties(), "themes." + t.id() + ".pieces");
         }
         List<Reglages.Objet> emeraudes = r.emeraude().objets();
         for (int i = 0; i < emeraudes.size(); i++) {
@@ -257,17 +307,27 @@ public final class SHPieces extends JavaPlugin {
         return r;
     }
 
+    private static void verifierObjets(List<Reglages.Partie> parties, String cle) {
+        for (Reglages.Partie p : parties) {
+            if (p.objet() != null && !p.objet().isItem()) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + p.objet() + " » n'est pas un objet que l'on peut tenir");
+            }
+        }
+    }
+
+    /** Les textes des monnaies d'évènement suivent les thèmes du serveur : ceux du jar ne sont qu'un exemple. */
     private YamlConfiguration lireTextes() {
-        return charger("messages.yml");
+        return charger("messages.yml", "flottant.monnaie");
     }
 
     /**
      * config.yml ou messages.yml, créé depuis le jar s'il manque et complété par les options nouvelles du jar ; les
-     * valeurs du jar servent de valeurs par défaut.
+     * valeurs du jar servent de valeurs par défaut. « contenus » : les sections remplies par le serveur, où les exemples du
+     * jar ne sont jamais recopiés.
      */
-    private YamlConfiguration charger(String nom) {
+    private YamlConfiguration charger(String nom, String... contenus) {
         try {
-            return FichierConfig.charger(this, nom);
+            return FichierConfig.charger(this, nom, contenus);
         } catch (Exception e) {
             String message = String.valueOf(e.getMessage());
             String prefixe = nom + " : ";

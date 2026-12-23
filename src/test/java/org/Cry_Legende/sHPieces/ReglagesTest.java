@@ -575,4 +575,88 @@ class ReglagesTest {
         assertEquals("{\"textures\":{\"SKIN\":{\"url\":\"http://textures.minecraft.net/texture/abc\"}}}", json);
         assertEquals("eyJ0ZXh0dXJlcyI6e319", Fabrique.texture("eyJ0ZXh0dXJlcyI6e319"));
     }
+
+    @Test
+    void etoileRueeEtTotalParDefaut() {
+        Reglages r = Reglages.lire(jar(), jar());
+        assertEquals(5, r.suite().total().des());
+        assertTrue(r.etoile().active());
+        assertEquals(6, r.etoile().heure());
+        assertEquals(12, r.etoile().distance());
+        assertEquals(Material.NETHER_STAR, r.etoile().parties().get(0).objet());
+        assertEquals(Particle.END_ROD, r.etoile().eclat().type());
+        assertTrue(r.etoile().jamaisSur().isEmpty());
+        assertEquals("", r.etoile().permission());
+        assertTrue(r.etoile().commandes().isEmpty());
+        assertEquals(60, r.ruee().duree());
+        assertEquals(5, r.ruee().decompte());
+    }
+
+    @Test
+    void etoileValeursFaussesNommees() {
+        assertTrue(erreur("etoile:\n  heure: 24").contains("etoile.heure"));
+        assertTrue(erreur("etoile:\n  jamais-sur:\n    - loin").contains("etoile.jamais-sur"));
+        assertTrue(erreur("etoile:\n  pieces: []").contains("etoile.pieces"));
+        assertTrue(erreur("ruee:\n  duree: -1").contains("ruee.duree"));
+        assertTrue(erreur("serie:\n  total:\n    des: beaucoup").contains("serie.total.des"));
+        assertEquals(java.util.Set.of(69, 156), Reglages.lire(yaml("etoile:\n  jamais-sur:\n    - 69\n    - 156"), jar()).etoile().jamaisSur());
+    }
+
+    /** Sans objet d'émeraude pour chaque display, la ruée garde l'allure ordinaire : c'est dit, et rien ne s'arrête. */
+    @Test
+    void rueeSansEmeraude() {
+        String sans = "emeraude:\n  chance: 0\n  objets: []\n";
+        assertTrue(avertissement(sans).contains("emeraude.objets"));
+        assertEquals("", avertissement(sans + "ruee:\n  duree: 0\n"));
+        assertEquals("", avertissement(sans + "etoile:\n  active: false\n"));
+    }
+
+    /** Un thème ne donne que ses pièces : son et gerbe sont alors ceux des autres pièces, et il n'a pas de monnaie. */
+    @Test
+    void themeLePlusCourt() {
+        Reglages r = Reglages.lire(yaml("themes:\n  Fete:\n    pieces:\n      - objet: SNOWBALL"), jar());
+        assertEquals(List.of("Fete"), List.copyOf(r.themes().keySet()));
+        Reglages.Theme t = r.theme("fete");
+        assertEquals("Fete", t.id());
+        assertEquals(Material.SNOWBALL, t.parties().get(0).objet());
+        assertEquals(r.son(), t.son());
+        assertEquals(r.retour().particule(), t.particule());
+        assertNull(t.monnaie());
+        assertNull(r.theme("neige"), "les thèmes du jar ne sont qu'un exemple");
+        assertNull(r.theme("aucun"));
+        assertTrue(Reglages.lire(yaml("recompense:\n  argent: 5"), jar()).themes().isEmpty());
+    }
+
+    @Test
+    void themeAvecMonnaie() {
+        Reglages.Monnaie m = Reglages.lire(yaml("""
+                themes:
+                  fete:
+                    pieces:
+                      - objet: SNOWBALL
+                    monnaie:
+                      chance: 3
+                      min: 1
+                      max: 2
+                      plafond-jour: 10
+                      si:
+                        - "%fete% = oui"
+                      commandes:
+                        - /points give %player% %montant%
+                """), jar()).theme("fete").monnaie();
+        assertEquals(3, m.chance());
+        assertEquals(2, m.max());
+        assertEquals(10, m.plafond());
+        assertEquals("%fete%", m.si().get(0).texte());
+        assertEquals(List.of("points give %player% %montant%"), m.commandes());
+    }
+
+    @Test
+    void themeValeursFaussesNommees() {
+        assertTrue(erreur("themes:\n  aucun:\n    pieces:\n      - objet: SNOWBALL").contains("themes.aucun"));
+        assertTrue(erreur("themes:\n  fete:\n    son:\n      nom: \"\"").contains("themes.fete.pieces"));
+        String monnaie = "themes:\n  fete:\n    pieces:\n      - objet: SNOWBALL\n    monnaie:\n      chance: 3\n      min: 3\n      max: %s\n      plafond-jour: 10\n      si:\n        - \"%s\"\n";
+        assertTrue(erreur(monnaie.formatted("2", "a = a")).contains("themes.fete.monnaie.max"));
+        assertTrue(erreur(monnaie.formatted("4", "toujours")).contains("themes.fete.monnaie.si"));
+    }
 }

@@ -74,6 +74,14 @@ final class Textes {
         return String.format(Locale.FRENCH, "%.2f", v);
     }
 
+    /** Un montant avec une espace entre les milliers : 4 050 ou 1 212,50. */
+    static String nombre(double v) {
+        long entier = (long) Math.floor(Math.abs(v) + 0.005);
+        String s = String.format(Locale.ROOT, "%,d", entier).replace(',', ' ');
+        long centimes = Math.round((Math.abs(v) - entier) * 100);
+        return (v < 0 ? "-" : "") + s + (centimes > 0 ? String.format(Locale.ROOT, ",%02d", centimes) : "");
+    }
+
     /** Une coordonnée telle qu'on la lit : 12, 64,5 ou 64,94. */
     static String coordonnee(double v) {
         if (v == Math.rint(v)) {

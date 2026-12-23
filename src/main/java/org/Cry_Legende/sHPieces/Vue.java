@@ -1,5 +1,7 @@
 package org.Cry_Legende.sHPieces;
 
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
 import java.util.Arrays;
@@ -8,6 +10,9 @@ import java.util.UUID;
 
 /** Ce qu'un joueur connecté voit en ce moment. Lu et modifié sur le fil principal seulement. */
 final class Vue {
+
+    /** Une pièce d'or, une pièce émeraude (les mêmes displays, un autre objet), une pièce habillée par le thème en cours. */
+    static final byte OR = 0, EMERAUDE = 1, HABIT = 2;
 
     final Player joueur;
     final UUID uuid;
@@ -50,6 +55,8 @@ final class Vue {
     long[] apparu = new long[32];
     /** Chacune est-elle apparue en grossissant (réapparition) ? */
     boolean[] grandit = new boolean[32];
+    /** L'allure sous laquelle chacune lui est montrée : {@link #OR}, {@link #EMERAUDE} ou {@link #HABIT}. */
+    byte[] allure = new byte[32];
     int nombre;
 
     /** Où il était au dernier contrôle de ramassage ; le trajet depuis est contrôlé aussi. */
@@ -64,16 +71,32 @@ final class Vue {
         this.tour = tour;
     }
 
-    void ajouter(Piece p, long tick, boolean grossit) {
+    /** Au prochain passage, les pièces qui arrivent à sa vue apparaissent en grossissant : début de ruée, thème qui change. */
+    boolean eclosion;
+    /** Ce qui est écrit dans sa barre d'action et doit y rester : à renvoyer à ce tick, jusqu'à celui-là. */
+    Component barre;
+    long barreProchaine, barreFin;
+    /** La barre de sa ruée en haut de l'écran, null quand il n'en voit pas ; la dernière seconde qu'on y a écrite, et le tick où
+     * le total s'en va. */
+    BossBar ruee;
+    int rueeSeconde;
+    long rueeCache;
+    /** Le texte de son dernier gain, et le tick où il s'efface. */
+    Flottants.Entree dernierGain;
+    long dernierGainFin;
+
+    void ajouter(Piece p, long tick, boolean grossit, byte commeCa) {
         if (nombre == liste.length) {
             int t = nombre * 2;
             liste = Arrays.copyOf(liste, t);
             apparu = Arrays.copyOf(apparu, t);
             grandit = Arrays.copyOf(grandit, t);
+            allure = Arrays.copyOf(allure, t);
         }
         liste[nombre] = p;
         apparu[nombre] = tick;
         grandit[nombre] = grossit;
+        allure[nombre] = commeCa;
         nombre++;
         vus.set(p.id);
     }
@@ -85,7 +108,13 @@ final class Vue {
         liste[i] = liste[nombre];
         apparu[i] = apparu[nombre];
         grandit[i] = grandit[nombre];
+        allure[i] = allure[nombre];
         liste[nombre] = null;
+    }
+
+    /** Les displays sous lesquels il voit la pièce de rang « i ». */
+    Partie[] montrees(int i) {
+        return allure[i] == HABIT ? liste[i].habit : liste[i].parties;
     }
 
     int index(Piece p) {
