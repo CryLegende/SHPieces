@@ -1,8 +1,7 @@
 package org.Cry_Legende.sHPieces;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.Cry_Legende.socle.Couleurs;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -15,9 +14,6 @@ import java.util.Locale;
  * texte du jar, une valeur vide posée exprès reste muette.
  */
 final class Textes {
-
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
-            .character('&').hexCharacter('#').hexColors().build();
 
     private final YamlConfiguration fichier;
 
@@ -58,12 +54,12 @@ final class Textes {
     }
 
     static Component composant(String texte) {
-        return LEGACY.deserialize(texte);
+        return Couleurs.composant(texte);
     }
 
     /** Le nom ou une ligne d'un objet : le jeu les écrit en italique si on ne dit rien. */
     static Component objet(String texte) {
-        return LEGACY.deserialize(texte).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        return Couleurs.droit(texte);
     }
 
     /** Un montant sans décimales quand il est rond (50), avec deux sinon (12,5). */
