@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Le mode édition : l'outil, ses deux gestes, la pièce fantôme, la barre d'action et les annulations. Tout vit sur le fil
@@ -48,7 +49,8 @@ final class Atelier {
     private final SHPieces plugin;
     private final Moteur moteur;
     private final Outil outil;
-    private final List<Vue> editeurs = new ArrayList<>();
+    /** Changés sur le fil principal, leur nombre lu de partout (voir Gardien). */
+    private final List<Vue> editeurs = new CopyOnWriteArrayList<>();
     private final Map<UUID, ArrayDeque<Geste>> piles = new HashMap<>();
     private final Location tampon = new Location(null, 0, 0, 0);
 

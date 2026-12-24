@@ -109,10 +109,13 @@ final class Gardien implements Listener {
         }
     }
 
-    /** Un outil qui arriverait au sol par un chemin qu'on n'a pas vu ne naît pas : il disparaît. */
+    /**
+     * Un outil qui arriverait au sol par un chemin qu'on n'a pas vu ne naît pas : il disparaît. Des milliers d'objets tombent
+     * chaque minute sur les îles : sans éditeur il n'existe aucun outil, et rien n'est lu.
+     */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onObjet(ItemSpawnEvent e) {
-        if (outil.est(e.getEntity().getItemStack())) {
+        if (atelier.editeurs() > 0 && outil.est(e.getEntity().getItemStack())) {
             e.setCancelled(true);
         }
     }
