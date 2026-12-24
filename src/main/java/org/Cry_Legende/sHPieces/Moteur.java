@@ -350,10 +350,7 @@ final class Moteur implements Listener {
         liste.add(v);
     }
 
-    /**
-     * Relit ce qui est gardé dans les données du joueur : le total, les émeraudes, le jour de sa dernière étoile, la monnaie
-     * d'évènement du jour. Les meilleurs temps des parcours de SHPieces 1 n'ont plus de sens : ils sont effacés.
-     */
+    /** Relit ce qui est gardé dans les données du joueur : le total, les émeraudes, sa dernière étoile, sa monnaie d'évènement du jour. */
     private void charger(Player p, Etat etat) {
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         Integer total = pdc.get(cleTotal, PersistentDataType.INTEGER);
@@ -367,18 +364,6 @@ final class Moteur implements Listener {
         if (monnaie != null && monnaieJour != null) {
             etat.monnaie = monnaie;
             etat.monnaieJour = monnaieJour;
-        }
-        List<NamespacedKey> anciennes = null;
-        for (NamespacedKey k : pdc.getKeys()) {
-            if (k.getNamespace().equals(cleTotal.getNamespace()) && k.getKey().startsWith("record.")) {
-                if (anciennes == null) {
-                    anciennes = new ArrayList<>();
-                }
-                anciennes.add(k);
-            }
-        }
-        if (anciennes != null) {
-            anciennes.forEach(pdc::remove);
         }
         etat.charge = true;
     }
