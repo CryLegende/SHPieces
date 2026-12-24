@@ -207,7 +207,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         Prise prise = new Prise(l.entier("ramassage.periode", 1, 20), l.reel("ramassage.rayon", 0.1, 4),
                 l.reel("ramassage.en-dessous", 0, 3), l.reel("ramassage.au-dessus", 0.5, 4), l.reel("ramassage.distance-max", 1, 64));
 
-        Gain gain = new Gain(l.reel("recompense.argent", 0, 1e9), commandes(l, "recompense.commandes"));
+        Gain gain = new Gain(l.exact("recompense.argent", 0, 1e9), commandes(l, "recompense.commandes"));
 
         Ruee ruee = new Ruee(l.entier("ruee.duree", 0, 600), l.entier("ruee.decompte.secondes", 0, 60), son(l, "ruee.decompte.son"),
                 l.couleurBarre("ruee.barre.couleur"), l.couleurBarre("ruee.barre.couleur-fin"),
@@ -344,7 +344,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
             throw new IllegalArgumentException("« emeraude.objets » : un élément par display de affichage.pieces, dans le même ordre ("
                     + displays + " attendu(s), " + objets.size() + " donné(s))");
         }
-        return new Emeraude(chance, l.reel("emeraude.multiplicateur", 0, 1000), commandes(l, "emeraude.commandes"), objets,
+        return new Emeraude(chance, l.exact("emeraude.multiplicateur", 0, 1000), commandes(l, "emeraude.commandes"), objets,
                 son(l, "emeraude.son"), particule(l, "emeraude.particules"));
     }
 
@@ -508,8 +508,13 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
         }
 
         float reel(String cle, double min, double max) {
+            return (float) exact(cle, min, max);
+        }
+
+        /** Pour l'argent : le nombre tel qu'il est écrit. Un float ne garde que sept chiffres et change le reste. */
+        double exact(String cle, double min, double max) {
             if (valeur(cle) instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max) {
-                return n.floatValue();
+                return n.doubleValue();
             }
             throw new IllegalArgumentException("« " + cle + " » : un nombre de " + min + " à " + max);
         }

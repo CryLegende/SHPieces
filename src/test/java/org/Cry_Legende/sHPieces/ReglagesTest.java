@@ -446,6 +446,13 @@ class ReglagesTest {
         assertEquals(150.0, e.argent(Reglages.lire(jar(), jar()).gain().argent()));
     }
 
+    /** L'argent versé est celui du fichier, au chiffre près : 0.1 ne devient pas 0.10000000149, ni 20 000 001 un compte rond. */
+    @Test
+    void argentTelQuEcrit() {
+        assertEquals(0.1, Reglages.lire(yaml("recompense:\n  argent: 0.1"), jar()).gain().argent());
+        assertEquals(20_000_001.0, Reglages.lire(yaml("recompense:\n  argent: 20000001"), jar()).gain().argent());
+    }
+
     /** L'argent d'une pièce émeraude tombe juste au centime, même avec un multiplicateur que le fichier écrit en décimales. */
     @Test
     void argentEmeraudeAuCentime() {
