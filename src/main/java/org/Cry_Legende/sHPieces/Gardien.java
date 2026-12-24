@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHPieces;
 
 import org.bukkit.Location;
+import org.bukkit.Tag;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -168,7 +169,7 @@ final class Gardien implements Listener {
     }
 
     private static boolean sac(ItemStack i) {
-        return i != null && i.getType().name().endsWith("BUNDLE");
+        return i != null && Tag.ITEMS_BUNDLES.isTagged(i.getType());
     }
 
     // ------------------------------------------------------------------ fin du mode édition
