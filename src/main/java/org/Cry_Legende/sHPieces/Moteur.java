@@ -106,6 +106,8 @@ final class Moteur implements Listener {
     /** Les mêmes, pour les seuls ticks où un pas de rotation part vers tous les joueurs. */
     private final long[] nanosPas = new long[TRANCHES], piresPas = new long[TRANCHES], ticksPas = new long[TRANCHES];
     private int tranche;
+    /** Le fil principal, noté au premier tick : quand chaque monde a son fil, isPrimaryThread() répond oui sur tous. */
+    private volatile Thread principal;
 
     Moteur(SHPieces plugin, Pont pont) {
         this.plugin = plugin;
@@ -160,7 +162,7 @@ final class Moteur implements Listener {
 
     /** Tout de suite si on est sur le fil principal, au prochain tick sinon. */
     void surFilPrincipal(Runnable r) {
-        if (Bukkit.isPrimaryThread()) {
+        if (Thread.currentThread() == principal) {
             r.run();
         } else {
             file.add(r);
@@ -179,6 +181,9 @@ final class Moteur implements Listener {
 
     void avancer() {
         long debut = System.nanoTime(), t;
+        if (principal == null) {
+            principal = Thread.currentThread();
+        }
         tick++;
         numerosCeTick = 0;
         long maintenant = debut / 1_000_000L;
