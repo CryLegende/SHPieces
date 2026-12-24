@@ -40,12 +40,10 @@ final class Flottants {
         }
     }
 
-    private final Pont pont;
     private final Entree[] entrees = new Entree[TAILLE];
     private int suivant;
 
     Flottants(Pont pont, World monde, Reglages.Texte style, int delaiMouvement, Reglages.Modele modele) {
-        this.pont = pont;
         for (int i = 0; i < TAILLE; i++) {
             Affichage a = Affichage.texte(pont, monde, 0, 0, 0);
             TextDisplay t = a.texte();

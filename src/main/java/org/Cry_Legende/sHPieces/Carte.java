@@ -1,7 +1,5 @@
 package org.Cry_Legende.sHPieces;
 
-import org.bukkit.World;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,12 +17,10 @@ final class Carte {
 
     /** Les pièces d'un monde. Les tableaux sont indexés par rang dans {@link #pieces}. */
     static final class CarteMonde {
-        final World monde;
         final Piece[] pieces;
         final Grille fine, large;
 
-        CarteMonde(World monde, List<Piece> liste, int bitsFine, int bitsLarge) {
-            this.monde = monde;
+        CarteMonde(List<Piece> liste, int bitsFine, int bitsLarge) {
             this.pieces = liste.toArray(new Piece[0]);
             double[] x = new double[pieces.length], z = new double[pieces.length];
             for (int i = 0; i < pieces.length; i++) {
@@ -66,18 +62,16 @@ final class Carte {
     /** Une case de 4 blocs pour le ramassage, de 16 pour la vue. */
     static Carte construire(Registre registre) {
         Map<UUID, List<Piece>> parMonde = new HashMap<>();
-        Map<UUID, World> mondes = new HashMap<>();
         Map<Integer, Piece> parNumero = new HashMap<>();
         for (Piece piece : registre.pieces.values()) {
             parNumero.put(piece.id, piece);
             if (piece.monde != null && piece.parties != null) {
                 parMonde.computeIfAbsent(piece.monde.getUID(), k -> new ArrayList<>()).add(piece);
-                mondes.put(piece.monde.getUID(), piece.monde);
             }
         }
         Map<UUID, CarteMonde> cartes = new HashMap<>();
         for (Map.Entry<UUID, List<Piece>> e : parMonde.entrySet()) {
-            cartes.put(e.getKey(), new CarteMonde(mondes.get(e.getKey()), e.getValue(), 2, 4));
+            cartes.put(e.getKey(), new CarteMonde(e.getValue(), 2, 4));
         }
         return new Carte(cartes, parNumero);
     }

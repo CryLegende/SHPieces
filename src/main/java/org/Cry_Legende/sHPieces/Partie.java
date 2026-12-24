@@ -25,7 +25,6 @@ final class Partie {
     final Object objetEmeraude;
     /** La taille pleine, avec la durée d'interpolation : la pièce grossit jusque-là. Null quand l'effet est coupé. */
     final Object croissance;
-    final Object retrait;
     private final Object[] ajouts;
     private final Object[] mouvements;
 
@@ -44,7 +43,6 @@ final class Partie {
         this.objet = objet;
         this.objetEmeraude = objetEmeraude;
         this.croissance = croissance;
-        this.retrait = affichage.retrait();
         this.ajouts = new Object[Math.max(1, pas.nombre)];
         this.mouvements = new Object[Math.max(1, pas.nombre)];
     }
