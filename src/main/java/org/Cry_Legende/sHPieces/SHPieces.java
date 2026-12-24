@@ -1,5 +1,7 @@
 package org.Cry_Legende.sHPieces;
 
+import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.Socle;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -34,6 +36,7 @@ public final class SHPieces extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        Socle.demarrer(this);
         Registre registre;
         try {
             for (String fichier : List.of("config.yml", "messages.yml")) {
