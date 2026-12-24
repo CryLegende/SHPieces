@@ -24,9 +24,15 @@ record Condition(String texte, boolean egal, List<String> valeurs) {
         return new Condition(gauche, egal, valeurs);
     }
 
-    /** Vraie pour un joueur dont « placeholders » remplace les %...% dans un texte. */
+    /**
+     * Vraie pour un joueur dont « placeholders » remplace les %...% dans un texte. Un placeholder auquel personne ne répond (son
+     * plugin est absent) rend la condition fausse, avec = comme avec !=.
+     */
     boolean vraie(UnaryOperator<String> placeholders) {
         String valeur = placeholders.apply(texte).trim();
+        if (texte.indexOf('%') >= 0 && valeur.equals(texte)) {
+            return false;
+        }
         boolean trouvee = valeurs.stream().anyMatch(v -> placeholders.apply(v).trim().equalsIgnoreCase(valeur));
         return trouvee == egal;
     }

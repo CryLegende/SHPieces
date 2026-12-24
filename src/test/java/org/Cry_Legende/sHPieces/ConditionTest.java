@@ -33,6 +33,8 @@ class ConditionTest {
         Condition c = Condition.lire("%phase%!=fermee");
         assertTrue(c.vraie(phase("avent")));
         assertFalse(c.vraie(phase("fermee")));
+        // personne ne répond : fausse aussi, une monnaie d'évènement ne s'ouvre pas parce que le plugin de l'évènement manque
+        assertFalse(c.vraie(texte -> texte));
         // rien après le signe : « n'est pas vide »
         Condition pleine = Condition.lire("%phase% != ");
         assertTrue(pleine.vraie(phase("avent")));
