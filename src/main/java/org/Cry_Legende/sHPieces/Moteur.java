@@ -32,8 +32,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -77,6 +79,8 @@ final class Moteur implements Listener {
     private final Map<UUID, Vue> vues = new HashMap<>();
     /** Lisible depuis n'importe quel fil (PlaceholderAPI). */
     private final Map<UUID, Etat> etats = new ConcurrentHashMap<>();
+    /** Les absents à qui /shpieces reset rend l'étoile du jour : elle s'efface de leurs données à leur retour. */
+    private final Set<UUID> etoilesRendues = new HashSet<>();
     /** Les tâches différées, une file par délai : chacune est triée par construction. */
     private final ArrayDeque<Tache> objets = new ArrayDeque<>(), mouvements = new ArrayDeque<>(), fins = new ArrayDeque<>();
     private final Location tampon = new Location(null, 0, 0, 0);
@@ -334,6 +338,9 @@ final class Moteur implements Listener {
         UUID id = p.getUniqueId();
         Etat etat = etats.computeIfAbsent(id, Etat::new);
         etat.departMs = 0;
+        if (etoilesRendues.remove(id)) {
+            p.getPersistentDataContainer().remove(cleEtoile);
+        }
         if (!etat.charge) {
             charger(p, etat);
         }
@@ -1553,6 +1560,8 @@ final class Moteur implements Listener {
         if (v != null) {
             v.joueur.getPersistentDataContainer().remove(cleEtoile);
             v.aRevoir = true;
+        } else {
+            etoilesRendues.add(uuid);
         }
     }
 
