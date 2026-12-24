@@ -7,6 +7,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -331,10 +332,11 @@ public final class SHPieces extends JavaPlugin {
     private YamlConfiguration charger(String nom, String... contenus) {
         try {
             return FichierConfig.charger(this, nom, contenus);
-        } catch (Exception e) {
-            String message = String.valueOf(e.getMessage());
-            String prefixe = nom + " : ";
-            throw new IllegalArgumentException(nom + " illisible, " + (message.startsWith(prefixe) ? message.substring(prefixe.length()) : message));
+        } catch (InvalidConfigurationException e) {
+            // sa cause dit la même chose sans le nom du fichier
+            throw new IllegalArgumentException(nom + " illisible, " + (e.getCause() == null ? e : e.getCause()).getMessage());
+        } catch (IOException e) {
+            throw new IllegalArgumentException(nom + " illisible, " + e.getMessage());
         }
     }
 
