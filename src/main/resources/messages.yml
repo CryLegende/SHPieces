@@ -47,7 +47,7 @@ chat:
   # {numero} numéro de la pièce · {pieces} pièces en jeu · {monde} monde
   retrait-ok: "&7&l« &a&lSH &8&l» &7Pièce &a#{numero} &7retirée, il en reste &a{pieces}&7."
   numero-inconnu: "&7&l« &c&lSH &8&l» &7Il n'y a pas de pièce &c#{numero}&7."
-  tp-piece: "&7&l« &a&lSH &8&l» &7Te voilà sur la pièce &a#{numero}&7."
+  tp-piece: "&7&l« &a&lSH &8&l» &7Vous voilà sur la pièce &a#{numero}&7."
   tp-monde: "&7&l« &c&lSH &8&l» &7Le monde &c{monde} &7de la pièce &c#{numero} &7n'est pas chargé."
 
   # /shpieces list. {pieces} nombre de pièces · {monde} · {numero} · {distance} en blocs · {x} {y} {z} la place
