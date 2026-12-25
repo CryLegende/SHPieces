@@ -113,6 +113,8 @@ class PasTest {
                 Pas p = Pas.pour(tour, amplitude, 120, 3);
                 String ou = "tour " + tour + ", flottement " + amplitude;
                 assertEquals(amplitude > 0, p.porte(), ou);
+                // une entité que rien ne porte (joueur Bedrock) suit la cadence de la première : même durée de glissement
+                assertEquals(p.portees.glisse, p.porteuse.glisse, ou);
                 double reel = p.cycle / (double) p.tours;
                 assertTrue(Math.abs(reel - tour) <= Math.max(1, tour * 0.05), ou + " : tour de " + reel);
                 for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees}) {

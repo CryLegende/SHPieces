@@ -15,7 +15,7 @@ import java.util.TreeSet;
  * ailleurs (classe {@link Courbes} du socle) : la première entité d'une pièce porte les autres et le reçoit seule, les
  * autres ne reçoivent que leur angle.
  * <p>
- * Chaque but est un peu plus loin que la fin du pas ({@link #AVANCE}) : un message en retard trouve la pièce encore en
+ * Chaque but est plus loin que la fin du pas ({@link #AVANCE} ticks au moins) : un message en retard trouve la pièce encore en
  * mouvement, à la même vitesse, au lieu de la trouver arrêtée.
  */
 final class Pas {
@@ -24,7 +24,7 @@ final class Pas {
     static final int DUREE_MAX = 59;
     /** Tour le plus rapide que le jeu sache montrer : un quart de tour par tick. */
     private static final int TOUR_MIN = 4;
-    /** Ticks visés après la fin d'un pas. */
+    /** Ticks visés après la fin du plus long des pas. */
     static final int AVANCE = 2;
     /** Le jeu tourne par le plus court : un but reste à moins d'un demi-tour. */
     private static final double DEMI_TOUR = 170;
@@ -44,13 +44,19 @@ final class Pas {
         private final int[] departs;
         /** Pour chaque tick du cycle, le message qui part, ou -1. */
         private final int[] partant;
-        /** Durée de glissement de l'entité, la même pour tous ses messages. */
+        /**
+         * Durée de glissement de l'entité, la même pour tous ses messages et pour toutes les entités d'une pièce : une entité
+         * que rien ne porte (joueur Bedrock) peut ainsi suivre la cadence de la première.
+         */
         final int glisse;
         /** Hauteur de l'entité au départ de chaque message, et celle qu'il vise, en 4096e de bloc. */
         private final int[] hauteurs, visees;
 
-        /** @param hauteurs hauteur en blocs au départ de chaque message, null pour une entité qui ne fait que tourner */
-        Cadence(int[] departs, double[] hauteurs) {
+        /**
+         * @param hauteurs hauteur en blocs au départ de chaque message, null pour une entité qui ne fait que tourner
+         * @param commune  durée de glissement à prendre, 0 pour la choisir d'après le plus long des pas
+         */
+        Cadence(int[] departs, double[] hauteurs, int commune) {
             int n = departs.length;
             this.departs = departs;
             this.partant = new int[cycle];
@@ -60,7 +66,8 @@ final class Pas {
                 partant[departs[m]] = m;
                 plusLong = Math.max(plusLong, duree(m));
             }
-            this.glisse = Math.min(DUREE_MAX, plusLong + (tours * 360.0 * (plusLong + AVANCE) / cycle <= DEMI_TOUR ? AVANCE : 0));
+            this.glisse = commune > 0 ? commune
+                    : Math.min(DUREE_MAX, plusLong + (tours * 360.0 * (plusLong + AVANCE) / cycle <= DEMI_TOUR ? AVANCE : 0));
             this.hauteurs = new int[n];
             this.visees = new int[n];
             for (int m = 0; m < n && hauteurs != null; m++) {
@@ -129,7 +136,7 @@ final class Pas {
         for (int m = 0; m < pas; m++) {
             egaux[m] = m * (cycle / pas);
         }
-        this.portees = new Cadence(egaux, null);
+        this.portees = new Cadence(egaux, null, 0);
         this.porteuse = amplitude > 0
                 ? flotter(cycle / ondes, ondes, cycle / pas, amplitude, Math.max(ONDE_MIN, (entites * BUDGET * tours - (entites - 1) * pas) / ondes)) : portees;
     }
@@ -181,7 +188,7 @@ final class Pas {
             }
             if (departs.size() <= messages || prix > 20) {
                 int[] ticks = java.util.stream.IntStream.range(0, ondes).flatMap(o -> departs.stream().mapToInt(t -> t + o * onde)).toArray();
-                return new Cadence(ticks, Arrays.stream(ticks).mapToDouble(t -> hauteur(cles, t % onde, onde)).toArray());
+                return new Cadence(ticks, Arrays.stream(ticks).mapToDouble(t -> hauteur(cles, t % onde, onde)).toArray(), portees.glisse);
             }
         }
     }

@@ -10,9 +10,10 @@ final class Partie {
     final Affichage affichage;
     final int id;
     private final Pont pont;
-    /** Le mouvement de cette entité, null si elle ne bouge pas ; elle flotte si c'est elle qui porte les autres. */
-    private final Pas.Cadence cadence;
-    private final boolean flotte;
+    /** Son mouvement dans la pièce : elle flotte si c'est elle qui porte les autres, sinon elle ne fait que tourner. */
+    private final Chemin dansLaPiece;
+    /** Son mouvement chez un joueur où rien ne la porte : elle flotte elle-même. Le même pour celle qui porte les autres. */
+    private final Chemin seule;
     private final double x, z;
     /** Hauteur de la pièce en 4096e de bloc, l'unité des déplacements du protocole : les écarts sont exacts de part et d'autre. */
     private final long y;
@@ -31,18 +32,33 @@ final class Partie {
     Object portage;
     /** La taille pleine, avec la durée d'interpolation : la pièce grossit jusque-là. Null quand l'effet est coupé. */
     final Object croissance;
-    private final Object[] ajouts;
-    private final Object[] mouvements;
-    /** Les mêmes mouvements pour un joueur qui n'en a encore reçu aucun : ils partent de là où l'entité est apparue. */
-    private final Object[] premiers;
+
+    /** Un mouvement de l'entité et ses paquets. */
+    private static final class Chemin {
+        /** Null si elle ne bouge pas. */
+        final Pas.Cadence cadence;
+        final boolean flotte;
+        final Object[] ajouts, mouvements;
+        /** Les mêmes mouvements pour un joueur qui n'en a encore reçu aucun : ils partent de là où l'entité est apparue. */
+        final Object[] premiers;
+
+        Chemin(Pas.Cadence cadence, boolean flotte) {
+            this.cadence = cadence;
+            this.flotte = flotte;
+            int n = cadence == null ? 1 : cadence.nombre();
+            this.ajouts = new Object[n];
+            this.mouvements = new Object[n];
+            this.premiers = flotte ? new Object[n] : mouvements;
+        }
+    }
 
     Partie(Affichage affichage, Pont pont, Pas pas, int rang, double x, double y, double z, Object donnees,
            Object donneesPetites, Object objet, Object objetEmeraude, Object croissance) {
         this.affichage = affichage;
         this.id = affichage.id;
         this.pont = pont;
-        this.cadence = pas.actif() ? pas.cadence(rang) : null;
-        this.flotte = rang == 0 && pas.porte();
+        this.dansLaPiece = new Chemin(pas.actif() ? pas.cadence(rang) : null, rang == 0 && pas.porte());
+        this.seule = rang > 0 && pas.porte() ? new Chemin(pas.porteuse, true) : dansLaPiece;
         this.x = x;
         this.y = Math.round(y * 4096);
         this.z = z;
@@ -51,10 +67,6 @@ final class Partie {
         this.objet = objet;
         this.objetEmeraude = objetEmeraude;
         this.croissance = croissance;
-        int n = cadence == null ? 1 : cadence.nombre();
-        this.ajouts = new Object[n];
-        this.mouvements = new Object[n];
-        this.premiers = flotte ? new Object[n] : mouvements;
     }
 
     /** Le paquet de l'objet que montre ce display, d'or ou d'émeraude (d'or si l'autre manque) ; null s'il n'y en a pas à envoyer. */
@@ -67,13 +79,15 @@ final class Partie {
      * phase avec toutes les autres sans se recaler.
      *
      * @param bougeable tick à partir duquel on pourra la bouger
+     * @param libre     ce joueur n'a pas le paquet {@link #portage}
      */
-    Object ajout(long bougeable) {
-        int m = cadence == null ? 0 : cadence.prochain(bougeable);
-        Object a = ajouts[m];
+    Object ajout(long bougeable, boolean libre) {
+        Chemin c = libre ? seule : dansLaPiece;
+        int m = c.cadence == null ? 0 : c.cadence.prochain(bougeable);
+        Object a = c.ajouts[m];
         if (a == null) {
-            a = affichage.ajout(x, Pas.blocs(y + (flotte ? cadence.hauteur(m) : 0)), z, cadence == null ? 0f : cadence.angle(m));
-            ajouts[m] = a;
+            a = affichage.ajout(x, Pas.blocs(y + (c.flotte ? c.cadence.hauteur(m) : 0)), z, c.cadence == null ? 0f : c.cadence.angle(m));
+            c.ajouts[m] = a;
         }
         return a;
     }
@@ -82,17 +96,19 @@ final class Partie {
      * Le message qui part à ce tick : un angle, et la hauteur si elle flotte ; null s'il n'y en a pas.
      *
      * @param bougeable tick à partir duquel ce joueur pouvait la voir bouger
+     * @param libre     ce joueur n'a pas le paquet {@link #portage}
      */
-    Object mouvement(long tick, long bougeable) {
-        int m = cadence == null ? -1 : cadence.partant(tick);
+    Object mouvement(long tick, long bougeable, boolean libre) {
+        Chemin c = libre ? seule : dansLaPiece;
+        int m = c.cadence == null ? -1 : c.cadence.partant(tick);
         if (m < 0) {
             return null;
         }
-        boolean premier = flotte && cadence.premier(m, tick, bougeable);
-        Object[] paquets = premier ? premiers : mouvements;
+        boolean premier = c.flotte && c.cadence.premier(m, tick, bougeable);
+        Object[] paquets = premier ? c.premiers : c.mouvements;
         Object p = paquets[m];
         if (p == null) {
-            p = flotte ? pont.rotationHauteur(id, cadence.montee(m, premier), cadence.vise(m)) : pont.rotation(id, cadence.vise(m));
+            p = c.flotte ? pont.rotationHauteur(id, c.cadence.montee(m, premier), c.cadence.vise(m)) : pont.rotation(id, c.cadence.vise(m));
             paquets[m] = p;
         }
         return p;

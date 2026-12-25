@@ -118,9 +118,10 @@ rangée de pièces.
   en ligne droite. Une droite suffit à la rotation, tant qu'un but reste à moins d'un demi-tour. Le flottement est une
   courbe redessinée en droites, courtes en haut et en bas où il tourne, longues ailleurs (classe `Courbes` du socle) : la
   pièce ralentit avant de repartir au lieu de rebondir. Le premier display porte les autres (paquet des passagers) et
-  reçoit seul la hauteur ; les autres ne reçoivent que leur angle. Chaque but est deux ticks plus loin que la fin du pas :
+  reçoit seul la hauteur ; les autres ne reçoivent que leur angle. Chaque but est au moins deux ticks plus loin que la fin du pas :
   un message en retard trouve la pièce encore en mouvement. Toutes les pièces d'un joueur sont en phase ; une pièce qui
-  apparaît arrive déjà là où en seront les autres au premier message qu'on peut lui envoyer.
+  apparaît arrive déjà là où en seront les autres au premier message qu'on peut lui envoyer. Un joueur Bedrock reçoit la
+  hauteur sur chaque display : Geyser ne fait glisser que ceux que rien ne porte.
 - **Un display qui apparaît ne se bouge pas tout de suite.** Le jeu le ferait sauter à sa pose : le premier mouvement
   (rotation, croissance) part quatre ticks après l'apparition, et l'objet du display, qui n'arrive jamais avec son
   apparition, deux ticks après.

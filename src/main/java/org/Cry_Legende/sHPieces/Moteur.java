@@ -740,14 +740,15 @@ final class Moteur implements Listener {
         boolean objet = false;
         Partie[] parties = v.montrees(i);
         for (Partie pt : parties) {
-            lot.add(pt.ajout(tick + DELAI_MOUVEMENT));
+            lot.add(pt.ajout(tick + DELAI_MOUVEMENT, v.bedrock));
             Object d = grossit ? pt.donneesPetites : pt.donnees;
             if (d != null) {
                 lot.add(d);
             }
             objet |= pt.objet(v.allure[i] == Vue.EMERAUDE) != null;
         }
-        if (parties[0].portage != null) {
+        // Geyser ne fait glisser pour un joueur Bedrock que les displays que rien ne porte : les siens flottent chacun de leur côté
+        if (parties[0].portage != null && !v.bedrock) {
             lot.add(parties[0].portage);
         }
         if (v.editeur != null) {
@@ -851,7 +852,7 @@ final class Moteur implements Listener {
                 continue;
             }
             for (Partie pt : v.montrees(i)) {
-                Object m = pt.mouvement(tick, v.apparu[i] + DELAI_MOUVEMENT);
+                Object m = pt.mouvement(tick, v.apparu[i] + DELAI_MOUVEMENT, v.bedrock);
                 if (m != null) {
                     if (lot == null) {
                         lot = new ArrayList<>(v.nombre * 2);
