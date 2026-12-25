@@ -19,6 +19,7 @@ import org.joml.Vector3f;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -45,7 +46,8 @@ final class Fabrique {
     Fabrique(Pont pont, Reglages reglages, Reglages.Theme theme) {
         this.pont = pont;
         this.reglages = reglages;
-        this.pas = Pas.pour(reglages.rotation().tour());
+        this.pas = Pas.pour(reglages.rotation().tour(), pont.porte() ? reglages.rotation().flottement() : 0, reglages.rotation().allerRetour(),
+                reglages.modele().parties().size());
         this.piece = Dessin.de(reglages.modele().parties());
         this.etoile = Dessin.de(reglages.etoile().parties());
         this.habit = theme == null ? null : Dessin.de(theme.parties());
@@ -76,7 +78,6 @@ final class Fabrique {
     private Partie[] construire(Piece piece, World monde, Dessin dessin, List<ItemStack> emeraudes) {
         Reglages.Modele m = reglages.modele();
         double cx = piece.x, cy = piece.y + m.hauteur(), cz = piece.z;
-        double amplitude = pas.actif() && pont.montePuisTourne() ? reglages.rotation().flottement() : 0;
         int croissance = reglages.retour().croissance();
         float depart = reglages.retour().tailleDepart();
         Partie[] parties = new Partie[dessin.parties().size()];
@@ -90,7 +91,7 @@ final class Fabrique {
             d.setGlowing(false);
             portee(d);
             if (pas.actif()) {
-                d.setTeleportDuration(pas.duree);
+                d.setTeleportDuration(pas.cadence(i).glisse);
             }
             d.setTransformation(pose(p, 1f));
             List<?>[] pleines = pont.separer(pont.valeurs(a.handle));
@@ -109,7 +110,10 @@ final class Fabrique {
                 List<?> changes = pont.changements(a.handle);
                 grossit = changes == null || changes.isEmpty() ? null : pont.donnees(a.id, changes);
             }
-            parties[i] = new Partie(a, pont, pas, cx, cy, cz, amplitude, donnees, petites, objet, emeraude, grossit);
+            parties[i] = new Partie(a, pont, pas, i, cx, cy, cz, donnees, petites, objet, emeraude, grossit);
+        }
+        if (pas.porte() && parties.length > 1) {
+            parties[0].portage = pont.passagers(parties[0].id, Arrays.stream(parties).skip(1).mapToInt(p -> p.id).toArray());
         }
         return parties;
     }

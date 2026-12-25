@@ -113,11 +113,14 @@ rangée de pièces.
   le monde ; seuls les joueurs à moins de `affichage.distance` blocs en reçoivent les paquets. Rien à suivre, à faire
   tourner ni à sauvegarder. Les paquets d'une pièce sont faits une fois et envoyés tels quels à chaque joueur. Les numéros
   et la pièce fantôme de l'éditeur sont faits de même.
-- **Rotation gratuite.** La pièce tourne par la rotation de l'entité, pas par sa transformation : le serveur règle
-  `teleport_duration` sur la durée d'un pas puis envoie un petit paquet de rotation à chaque pas, et le jeu du joueur
-  interpole l'angle. Un tour compte quatre pas au moins (un pas doit rester sous 180 degrés), plus si un pas dépasserait
-  59 ticks, toujours une puissance de deux pour que l'angle tombe juste en octets. Toutes les pièces d'un joueur sont en
-  phase ; une pièce qui apparaît arrive déjà dans la pose qu'auront les autres au premier pas qu'on peut lui envoyer.
+- **La rotation et le flottement coûtent quatre petits messages par seconde et par pièce.** Le plugin règle
+  `teleport_duration` sur chaque display, puis lui envoie un but de temps en temps : le jeu du joueur l'y mène tout seul,
+  en ligne droite. Une droite suffit à la rotation, tant qu'un but reste à moins d'un demi-tour. Le flottement est une
+  courbe redessinée en droites, courtes en haut et en bas où il tourne, longues ailleurs (classe `Courbes` du socle) : la
+  pièce ralentit avant de repartir au lieu de rebondir. Le premier display porte les autres (paquet des passagers) et
+  reçoit seul la hauteur ; les autres ne reçoivent que leur angle. Chaque but est deux ticks plus loin que la fin du pas :
+  un message en retard trouve la pièce encore en mouvement. Toutes les pièces d'un joueur sont en phase ; une pièce qui
+  apparaît arrive déjà là où en seront les autres au premier message qu'on peut lui envoyer.
 - **Un display qui apparaît ne se bouge pas tout de suite.** Le jeu le ferait sauter à sa pose : le premier mouvement
   (rotation, croissance) part quatre ticks après l'apparition, et l'objet du display, qui n'arrive jamais avec son
   apparition, deux ticks après.
@@ -129,8 +132,9 @@ rangée de pièces.
 - **Un thème et l'étoile non plus.** L'habit d'un thème remplace les displays de la pièce, il ne s'y ajoute pas ; l'étoile prend
   la place de la sienne et n'est cherchée que chez ceux qui n'en sont pas loin. Les conditions d'une monnaie ne sont lues que
   quand le tirage est bon.
-- **Flottement.** `rotation.flottement` fait monter et descendre la pièce, un aller-retour par tour, avec les mêmes
-  paquets de pas. Mis à 0, la pièce reste à sa hauteur.
+- **Flottement.** `rotation.flottement` fait monter et descendre la pièce, un aller-retour en `rotation.duree-flottement`
+  ticks (120, deux tours). À nombre de messages égal, un aller-retour plus long est plus doux. Mis à 0, la pièce reste à sa
+  hauteur.
 - **Un seul travail par tick.** Une tâche, sur le fil principal. Un joueur est contrôlé un tick sur deux (ramassage,
   contre une grille de cases de 4 blocs), ses pièces ne sont recalculées que s'il a bougé d'un bloc ou toutes les
   `affichage.periode` ticks (grille de cases de 16 blocs). Un éditeur qui tient l'outil regarde une fois tous les

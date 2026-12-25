@@ -74,6 +74,16 @@ final class Pont {
         return serveur.sait(PontServeur.Savoir.GLISSER);
     }
 
+    /** Ce serveur sait-il faire porter des entités par une autre ? Une pièce flotte ainsi : la première porte les autres. */
+    boolean porte() {
+        return serveur.sait(PontServeur.Savoir.PORTER);
+    }
+
+    /** Paquet qui fait porter ces entités par une autre, à envoyer après leur apparition. */
+    Object passagers(int porteur, int... portees) {
+        return serveur.passagers(porteur, portees);
+    }
+
     /** Paquet qui tourne une entité vers « yaw » en la déplaçant de « dy » 4096e de blocs vers le haut. */
     Object rotationHauteur(int id, int dy, byte yaw) {
         return serveur.deplacement(id, 0, dy, 0, yaw);

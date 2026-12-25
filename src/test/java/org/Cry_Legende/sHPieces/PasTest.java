@@ -4,123 +4,154 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Le découpage d'un tour en pas, et la pose où apparaît une pièce. */
+/** Le mouvement d'une pièce, tel que le jeu d'un joueur le montre à partir des seuls messages qu'il reçoit. */
 class PasTest {
 
-    private static boolean puissanceDeDeux(int n) {
-        return n > 0 && (n & (n - 1)) == 0;
+    /** Le délai de Moteur entre l'apparition d'une entité et son premier mouvement. */
+    private static final int DELAI = 4;
+
+    /** Une entité chez un joueur : elle apparaît, puis glisse vers chaque but reçu. */
+    private static final class Client {
+        final Pas.Cadence cadence;
+        final long bougeable;
+        double hauteur, angle, buts, butAngle;
+        int reste;
+
+        Client(Pas.Cadence cadence, long tick) {
+            this.cadence = cadence;
+            this.bougeable = tick + DELAI;
+            int m = cadence.prochain(bougeable);
+            this.hauteur = cadence.hauteur(m);
+            this.angle = cadence.angle(m);
+            this.buts = hauteur;
+        }
+
+        /** Un tick : le message qui part, puis le glissement du jeu. */
+        void tick(long tick) {
+            int m = tick < bougeable ? -1 : cadence.partant(tick);
+            if (m >= 0) {
+                buts += cadence.montee(m, cadence.premier(m, tick, bougeable));
+                butAngle = cadence.vise(m) * 360.0 / 256;
+                reste = cadence.glisse;
+            }
+            if (reste > 0) {
+                hauteur += (buts - hauteur) / reste;
+                angle += ecart(butAngle, angle) / reste;
+                reste--;
+            }
+        }
+    }
+
+    /** L'écart entre deux angles, par le plus court. */
+    private static double ecart(double a, double b) {
+        double d = (a - b) % 360;
+        return d > 180 ? d - 360 : d < -180 ? d + 360 : d;
     }
 
     @Test
-    void tourParDefaut() {
-        Pas p = Pas.pour(60);
-        assertEquals(4, p.nombre);
-        assertEquals(15, p.duree);
-        assertEquals(60, p.periode());
-        assertEquals(64, p.octet(1));
-        assertEquals((byte) 192, p.octet(3));
-        assertEquals(270f, p.degres(3));
+    void autantDeMessagesQuAvantEnPlusDoux() {
+        Pas p = Pas.pour(60, 0.08, 120, 3);
+        assertEquals(120, p.cycle);
+        assertEquals(2, p.tours);
+        assertTrue(p.porte());
+        // avant : quatre messages par tour pour chacune des trois entités, et un demi-tour à 0,17 pixel par tick
+        int messages = p.porteuse.nombre() + 2 * p.portees.nombre();
+        assertTrue(messages <= 24, messages + " messages par cycle");
+        Client c = new Client(p.porteuse, 0);
+        double avant = 0, vitesse = 0, accroc = 0, haut = 0, bas = 0;
+        for (long t = 1; t <= 600; t++) {
+            c.tick(t);
+            double pixels = c.hauteur / 256, v = pixels - avant;
+            if (t > 240) {
+                accroc = Math.max(accroc, Math.abs(v - vitesse));
+                assertEquals(1.28 * Math.sin(2 * Math.PI * (t + 1) / 120), pixels, 0.12, "au tick " + t);
+            }
+            haut = Math.max(haut, pixels);
+            bas = Math.min(bas, pixels);
+            avant = pixels;
+            vitesse = v;
+        }
+        assertTrue(accroc < 0.03, "la vitesse change de " + accroc);
+        assertEquals(1.28, haut, 0.1);
+        assertEquals(-1.28, bas, 0.1);
+    }
+
+    /** Une pièce qui apparaît à n'importe quel moment est tout de suite où sont les autres, et y reste. */
+    @Test
+    void apparitionEnPhase() {
+        Pas p = Pas.pour(60, 0.08, 120, 3);
+        for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees}) {
+            Client reference = new Client(cadence, -1000);
+            Client[] tardifs = new Client[120];
+            for (long t = -999; t < 600; t++) {
+                reference.tick(t);
+                if (t >= 0 && t < 120) {
+                    tardifs[(int) t] = new Client(cadence, t);
+                }
+                for (Client c : tardifs) {
+                    if (c == null || t < c.bougeable) {
+                        continue;
+                    }
+                    c.tick(t);
+                    if (c.reste > 0) {
+                        assertEquals(reference.hauteur, c.hauteur, 16, "hauteur au tick " + t);
+                        assertEquals(0, ecart(reference.angle, c.angle), 3, "angle au tick " + t);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Pour tout réglage : un tour à vitesse constante, jamais une demi-tour en un message, un flottement qui se referme. */
+    @Test
+    void tousLesReglages() {
+        for (int tour : new int[] {4, 5, 7, 10, 20, 37, 60, 61, 90, 100, 240, 400, 1000, 3000, 6000}) {
+            for (double amplitude : new double[] {0, 0.08, 0.5}) {
+                Pas p = Pas.pour(tour, amplitude, 120, 3);
+                String ou = "tour " + tour + ", flottement " + amplitude;
+                assertEquals(amplitude > 0, p.porte(), ou);
+                double reel = p.cycle / (double) p.tours;
+                assertTrue(Math.abs(reel - tour) <= Math.max(1, tour * 0.05), ou + " : tour de " + reel);
+                for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees}) {
+                    long somme = 0;
+                    int ticks = 0;
+                    for (int m = 0; m < cadence.nombre(); m++) {
+                        somme += cadence == p.porteuse && p.porte() ? cadence.montee(m, false) : 0;
+                        ticks += cadence.duree(m);
+                        assertTrue(cadence.duree(m) <= cadence.glisse, ou);
+                    }
+                    assertEquals(0, somme, ou + " : le flottement ne revient pas à sa hauteur");
+                    assertEquals(p.cycle, ticks, ou);
+                    assertTrue(cadence.glisse <= Pas.DUREE_MAX, ou);
+                    Client c = new Client(cadence, 0);
+                    double angle = c.angle;
+                    for (long t = 1; t < Math.min(2000, 3L * p.cycle); t++) {
+                        c.tick(t);
+                        if (t > DELAI + cadence.glisse) {
+                            assertEquals(360 / reel, c.angle - angle, Math.max(0.8, 4 / reel * 4), ou + " au tick " + t);
+                        }
+                        angle = c.angle;
+                    }
+                }
+            }
+        }
     }
 
     @Test
     void sansRotation() {
-        Pas p = Pas.pour(0);
+        Pas p = Pas.pour(0, 0.08, 120, 3);
         assertFalse(p.actif());
-        assertFalse(p.frontiere(0));
-        assertFalse(p.frontiere(60));
-    }
-
-    /** Pour tout tour demandé : quatre pas au moins, une puissance de deux, jamais plus de 59 ticks par pas, un pas sous 180 degrés. */
-    @Test
-    void decoupageValideSurToutesLesDurees() {
-        for (int tour = 1; tour <= 6000; tour++) {
-            Pas p = Pas.pour(tour);
-            assertTrue(p.nombre >= 4 && p.nombre <= 256, "tour " + tour + " : " + p.nombre + " pas");
-            assertTrue(puissanceDeDeux(p.nombre), "tour " + tour);
-            assertTrue(p.duree >= 1 && p.duree <= Pas.DUREE_MAX, "tour " + tour + " : pas de " + p.duree + " ticks");
-            assertTrue(360f / p.nombre < 180f);
-            // la durée réelle reste proche de celle demandée, à un pas près
-            assertTrue(Math.abs(p.periode() - tour) <= p.nombre * 0.5 + 4, "tour " + tour + " devient " + p.periode());
-        }
+        assertFalse(p.porte());
     }
 
     @Test
-    void anglesExactsEnOctets() {
-        for (int tour : new int[] {4, 20, 60, 100, 600, 3000, 6000}) {
-            Pas p = Pas.pour(tour);
-            for (int i = 0; i < p.nombre; i++) {
-                assertEquals(i * 256 / p.nombre, p.octet(i) & 0xFF);
-                assertEquals(i * 256 % p.nombre, 0, "l'angle de la pose " + i + " ne tombe pas juste en octets");
-                // le serveur écrit l'angle en octets avec floor(degrés × 256 / 360) : la même valeur
-                assertEquals(p.octet(i), (byte) Math.floor(p.degres(i) * 256.0f / 360.0f), "tour " + tour + " pose " + i);
-            }
-        }
-    }
-
-    @Test
-    void frontieresEtPoses() {
-        Pas p = Pas.pour(60);
-        assertTrue(p.frontiere(0));
-        assertFalse(p.frontiere(1));
-        assertTrue(p.frontiere(15));
-        assertEquals(0, p.depart(0));
-        assertEquals(1, p.depart(15));
-        assertEquals(3, p.depart(45));
-        assertEquals(0, p.depart(60));
-        assertEquals(1, p.suivant(0));
-        assertEquals(0, p.suivant(3));
-    }
-
-    /**
-     * Une pièce qui apparaît à n'importe quel tick reçoit son premier mouvement au moins quatre ticks plus tard, à la
-     * première frontière qui le permet, et apparaît déjà dans la pose qu'a alors toute pièce de la même série.
-     */
-    @Test
-    void apparitionEnPhase() {
-        for (int tour : new int[] {4, 8, 20, 60, 100, 400, 3000}) {
-            Pas p = Pas.pour(tour);
-            for (long tick = 0; tick < 3 * (long) p.periode() + 7; tick++) {
-                long premier = p.premierMouvement(tick, 4);
-                assertTrue(p.frontiere(premier), "tour " + tour + " tick " + tick);
-                assertTrue(premier - tick >= 4, "tour " + tour + " tick " + tick + " : premier mouvement à +" + (premier - tick));
-                // c'est la première frontière à au moins quatre ticks
-                assertTrue(premier - p.duree - tick < 4, "tour " + tour + " tick " + tick + " : une frontière plus tôt était permise");
-                assertEquals(p.depart(premier), p.apparition(tick, 4), "tour " + tour + " tick " + tick);
-            }
-        }
-    }
-
-    @Test
-    void apparitionMilieuDePas() {
-        Pas p = Pas.pour(60);
-        // à 0 : prochaine frontière à 15, 15 ticks plus tard, la pose 1
-        assertEquals(1, p.apparition(0, 4));
-        // à 10 : la frontière à 15 est à 5 ticks, la pose 1
-        assertEquals(1, p.apparition(10, 4));
-        // à 12 : la frontière à 15 est trop proche (3 ticks), la suivante à 30, la pose 2
-        assertEquals(2, p.apparition(12, 4));
-        assertEquals(30, p.premierMouvement(12, 4));
-        // à 11 : 4 ticks pile, la frontière à 15 convient
-        assertEquals(1, p.apparition(11, 4));
-        assertEquals(15, p.premierMouvement(11, 4));
-        // un tour plus loin, même chose
-        assertEquals(2, p.apparition(72, 4));
-    }
-
-    @Test
-    void flottementEntierEtBoucle() {
-        Pas p = Pas.pour(60);
-        long somme = 0;
-        for (int i = 0; i < p.nombre; i++) {
-            somme += p.hauteur(66, 0.08, p.suivant(i)) - p.hauteur(66, 0.08, i);
-        }
-        assertEquals(0, somme, "un tour ramène la pièce à sa hauteur");
-        assertEquals(66 * 4096, p.hauteur(66, 0.08, 0));
-        // la plus haute et la plus basse, à l'amplitude près
-        assertEquals(Math.round((66 + 0.08) * 4096), p.hauteur(66, 0.08, 1));
-        assertEquals(Math.round((66 - 0.08) * 4096), p.hauteur(66, 0.08, 3));
-        assertEquals(66.0, Pas.blocs(p.hauteur(66, 0.08, 0)));
+    void sansFlottementPersonneNePorte() {
+        Pas p = Pas.pour(60, 0, 120, 3);
+        assertFalse(p.porte());
+        assertSame(p.cadence(0), p.cadence(2));
+        assertTrue(p.portees.nombre() <= 3 * p.tours, "trois messages par tour au plus");
     }
 }

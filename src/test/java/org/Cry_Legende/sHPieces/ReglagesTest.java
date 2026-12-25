@@ -76,7 +76,8 @@ class ReglagesTest {
         assertEquals(1.2, r.retour().texte().hauteur(), 1e-6);
         assertEquals(0.8, r.retour().particule().devant(), 1e-6);
         // le tour par défaut se découpe en 4 pas de 15 ticks
-        assertEquals(15, Pas.pour(r.rotation().tour()).duree);
+        assertEquals(120, r.rotation().allerRetour(), "une option neuve prend la valeur du jar");
+        assertEquals(120, Pas.pour(r.rotation().tour(), r.rotation().flottement(), r.rotation().allerRetour(), 3).cycle);
     }
 
     @Test

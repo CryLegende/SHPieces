@@ -201,13 +201,12 @@ final class Moteur implements Listener {
             // un nouveau jour : l'étoile change de place
             executer(() -> placerEtoile(false));
         }
-        boolean front = pas.frontiere(tick);
-        int depart = front ? pas.depart(tick) : 0;
+        boolean front = pas.actif() && (pas.porteuse.partant(tick) >= 0 || pas.portees.partant(tick) >= 0);
         int periode = reg.prise().periode();
         for (int i = 0; i < liste.size(); i++) {
             Vue v = liste.get(i);
             try {
-                joueur(v, reg, maintenant, periode, front, depart);
+                joueur(v, reg, maintenant, periode, front);
             } catch (Throwable e) {
                 signaler(e);
             }
@@ -239,7 +238,7 @@ final class Moteur implements Listener {
         }
     }
 
-    private void joueur(Vue v, Reglages reg, long maintenant, int periode, boolean front, int depart) {
+    private void joueur(Vue v, Reglages reg, long maintenant, int periode, boolean front) {
         Player p = v.joueur;
         Etat etat = v.etat;
         if (etat.prochainRetour() <= maintenant) {
@@ -270,7 +269,7 @@ final class Moteur implements Listener {
             }
         }
         if (front && v.nombre > 0) {
-            avancerPas(v, depart);
+            avancerPas(v);
         }
         if (etoile != null && v.vus.get(Etoile.NUMERO)) {
             scintiller(v, reg.etoile().eclat(), reg.modele().hauteur());
@@ -647,7 +646,6 @@ final class Moteur implements Listener {
             return;
         }
         boolean objets = false, grossit = false;
-        int pose = pas.actif() ? pas.apparition(tick, DELAI_MOUVEMENT) : 0;
         // celles qu'il a reçues avant un doute : une pièce renvoyée sous le même numéro remplace l'ancienne chez lui
         if (v.doute > 0) {
             for (int i = 0; i < v.nombre; i++) {
@@ -655,7 +653,7 @@ final class Moteur implements Listener {
                     if (lot == null) {
                         lot = new ArrayList<>(16);
                     }
-                    objets |= emettre(v, i, lot, false, pose);
+                    objets |= emettre(v, i, lot, false);
                     v.apparu[i] = tick;
                     v.grandit[i] = false;
                 }
@@ -693,7 +691,7 @@ final class Moteur implements Listener {
                     if (lot == null) {
                         lot = new ArrayList<>(16);
                     }
-                    objets |= ajouter(v, p, lot, eclosion, pose);
+                    objets |= ajouter(v, p, lot, eclosion);
                     grossit |= eclosion;
                 }
             }
@@ -702,7 +700,7 @@ final class Moteur implements Listener {
             if (lot == null) {
                 lot = new ArrayList<>(4);
             }
-            objets |= ajouter(v, etoile, lot, true, pose);
+            objets |= ajouter(v, etoile, lot, true);
             grossit = true;
         }
         if (lot != null) {
@@ -730,23 +728,27 @@ final class Moteur implements Listener {
     }
 
     /** Ajoute la pièce à la vue du joueur et ses paquets d'apparition à « lot » ; vrai si elle a un objet à envoyer après. */
-    private boolean ajouter(Vue v, Piece p, List<Object> lot, boolean grossit, int pose) {
+    private boolean ajouter(Vue v, Piece p, List<Object> lot, boolean grossit) {
         byte allure = allure(v, p);
         Partie[] parties = allure == Vue.HABIT ? p.habit : p.parties;
         v.ajouter(p, tick, grossit && parties[0].croissance != null, allure);
-        return emettre(v, v.nombre - 1, lot, grossit, pose);
+        return emettre(v, v.nombre - 1, lot, grossit);
     }
 
     /** Les paquets d'apparition de la pièce de rang « i », sans toucher à la liste du joueur ; vrai si elle a un objet à envoyer après. */
-    private boolean emettre(Vue v, int i, List<Object> lot, boolean grossit, int pose) {
+    private boolean emettre(Vue v, int i, List<Object> lot, boolean grossit) {
         boolean objet = false;
-        for (Partie pt : v.montrees(i)) {
-            lot.add(pt.ajout(pose));
+        Partie[] parties = v.montrees(i);
+        for (Partie pt : parties) {
+            lot.add(pt.ajout(tick + DELAI_MOUVEMENT));
             Object d = grossit ? pt.donneesPetites : pt.donnees;
             if (d != null) {
                 lot.add(d);
             }
             objet |= pt.objet(v.allure[i] == Vue.EMERAUDE) != null;
+        }
+        if (parties[0].portage != null) {
+            lot.add(parties[0].portage);
         }
         if (v.editeur != null) {
             numero(v, v.liste[i], lot);
@@ -841,18 +843,21 @@ final class Moteur implements Listener {
         envoyerLot(v, lot);
     }
 
-    /** Un pas de rotation, à toutes les pièces que le joueur voit depuis assez longtemps pour qu'on les bouge. */
-    private void avancerPas(Vue v, int depart) {
+    /** Les messages de rotation et de flottement de ce tick, pour les pièces que le joueur voit depuis assez longtemps pour qu'on les bouge. */
+    private void avancerPas(Vue v) {
         List<Object> lot = null;
         for (int i = 0; i < v.nombre; i++) {
             if (v.apparu[i] + DELAI_MOUVEMENT > tick) {
                 continue;
             }
             for (Partie pt : v.montrees(i)) {
-                if (lot == null) {
-                    lot = new ArrayList<>(v.nombre * 2);
+                Object m = pt.mouvement(tick, v.apparu[i] + DELAI_MOUVEMENT);
+                if (m != null) {
+                    if (lot == null) {
+                        lot = new ArrayList<>(v.nombre * 2);
+                    }
+                    lot.add(m);
                 }
-                lot.add(pt.mouvement(depart));
             }
         }
         envoyerLot(v, lot);
@@ -873,7 +878,6 @@ final class Moteur implements Listener {
         double portee = reg.modele().distance(), hauteur = reg.modele().hauteur();
         List<Object> lot = null;
         boolean objets = false;
-        int pose = pas.actif() ? pas.apparition(tick, DELAI_MOUVEMENT) : 0;
         for (int i = 0; i < n; i++) {
             Piece p = carte.parNumero.get(etat.revenues[i]);
             if (p == null || !p.vivante || p.monde != l.getWorld() || p.parties == null || v.vus.get(p.id)
@@ -883,7 +887,7 @@ final class Moteur implements Listener {
             if (lot == null) {
                 lot = new ArrayList<>(8);
             }
-            objets |= ajouter(v, p, lot, true, pose);
+            objets |= ajouter(v, p, lot, true);
         }
         if (lot != null) {
             envoyerLot(v, lot);
@@ -1520,7 +1524,6 @@ final class Moteur implements Listener {
         UUID uid = p.monde.getUID();
         double hauteur = reg.modele().hauteur();
         long chunk = Chunk.getChunkKey((int) Math.floor(p.x) >> 4, (int) Math.floor(p.z) >> 4);
-        int pose = pas.actif() ? pas.apparition(tick, DELAI_MOUVEMENT) : 0;
         for (Vue v : liste) {
             boolean edition = v.editeur != null;
             if (!uid.equals(v.monde) || v.carte == null || tick < v.pret || v.vus.get(p.id) || (!edition && !v.droit)) {
@@ -1531,7 +1534,7 @@ final class Moteur implements Listener {
                 continue;
             }
             List<Object> lot = new ArrayList<>(6);
-            boolean objets = ajouter(v, p, lot, true, pose);
+            boolean objets = ajouter(v, p, lot, true);
             envoyerLot(v, lot);
             programmer(v, objets, true);
         }

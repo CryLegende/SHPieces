@@ -40,7 +40,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                   float tz, float dx, float dy, float dz, float ax, float ay, float az) {
     }
 
-    record Rotation(int tour, double flottement) {
+    record Rotation(int tour, double flottement, int allerRetour) {
     }
 
     record Prise(int periode, double rayon, double enDessous, double auDessus, double distanceMax) {
@@ -202,7 +202,7 @@ record Reglages(Modele modele, Rotation rotation, int reapparition, Prise prise,
                 l.entier("affichage.periode", 2, 1200), l.entier("affichage.reprise", 0, 200), l.reel("affichage.hauteur", -2, 4), l.bool("affichage.bedrock"),
                 l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15), parties);
 
-        Rotation rotation = new Rotation(l.entier("rotation.duree-tour", 0, 6000), l.reel("rotation.flottement", 0, 1));
+        Rotation rotation = new Rotation(l.entier("rotation.duree-tour", 0, 6000), l.reel("rotation.flottement", 0, 1), l.entier("rotation.duree-flottement", 20, 1200));
 
         Prise prise = new Prise(l.entier("ramassage.periode", 1, 20), l.reel("ramassage.rayon", 0.1, 4),
                 l.reel("ramassage.en-dessous", 0, 3), l.reel("ramassage.au-dessus", 0.5, 4), l.reel("ramassage.distance-max", 1, 64));

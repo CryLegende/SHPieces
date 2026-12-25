@@ -15,7 +15,7 @@
 # monnaie de l'évènement (section themes). Il s'allume et s'éteint par une commande.
 #
 # Les pièces sont des display envoyés par paquets aux seuls joueurs proches : le serveur ne garde aucune entité. La
-# rotation et le flottement sont un petit message par pas, que le jeu du joueur anime lui-même entre deux.
+# rotation et le flottement sont quelques petits messages par tour, que le jeu du joueur anime lui-même entre deux.
 #
 # Les pièces se posent en jeu avec l'éditeur : /shpieces editor donne l'outil et montre toutes les pièces avec leur
 # numéro. Clic droit sur un bloc : une pièce est posée là où s'y tiendrait un joueur, au centre du bloc ; une pièce
@@ -106,11 +106,13 @@ affichage:
         z: 0
 
 rotation:
-  # Durée d'un tour de la pièce sur elle-même ; 0 : elle ne tourne pas. Le tour est découpé en pas égaux (quatre au moins,
-  # une puissance de deux), la durée réelle est donc arrondie à un multiple du pas. Toutes les pièces tournent en phase.
+  # Durée d'un tour de la pièce sur elle-même ; 0 : elle ne tourne pas, ni ne flotte. Toutes les pièces tournent en phase.
   duree-tour: 60
-  # Amplitude du flottement vertical, un aller-retour par tour ; 0 : la pièce reste à sa hauteur
+  # Amplitude du flottement vertical ; 0 : la pièce reste à sa hauteur
   flottement: 0.08
+  # Durée d'un aller-retour du flottement, arrondie pour tomber juste avec les tours. La pièce ralentit en haut et en bas
+  # avant de repartir ; plus c'est long, plus c'est doux, pour autant de messages envoyés.
+  duree-flottement: 120
 
 # Secondes avant qu'une pièce ramassée revienne pour le joueur qui l'a prise
 reapparition: 300

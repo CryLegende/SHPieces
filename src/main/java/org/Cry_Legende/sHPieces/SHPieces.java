@@ -155,6 +155,9 @@ public final class SHPieces extends JavaPlugin {
             paquets.add(pont.rotationHauteur(a.id, 100, (byte) 64));
             paquets.add(pont.deplacement(a.id, -300, 20, 4000, (byte) 0));
         }
+        if (pont.porte()) {
+            paquets.add(pont.passagers(a.id, a.id + 1, a.id + 2));
+        }
         pont.lot(paquets);
         a.objet().setItemStack(new org.bukkit.inventory.ItemStack(Material.DIRT));
         a.relancer(1);
