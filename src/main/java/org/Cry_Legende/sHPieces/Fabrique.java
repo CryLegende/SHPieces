@@ -1,8 +1,6 @@
 package org.Cry_Legende.sHPieces;
 
-import com.destroystokyo.paper.profile.PlayerProfile;
-import com.destroystokyo.paper.profile.ProfileProperty;
-import org.bukkit.Bukkit;
+import org.Cry_Legende.socle.Tetes;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -12,16 +10,12 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 
 /** Fabrique les displays d'une pièce d'après la configuration, avec tous leurs paquets. */
 final class Fabrique {
@@ -218,13 +212,7 @@ final class Fabrique {
     /** Un objet du jeu, éventuellement avec son modèle, ou une tête à texture quand « tete » n'est pas vide. */
     private static ItemStack objet(Material materiau, String tete, String modele) {
         if (!tete.isEmpty()) {
-            ItemStack t = new ItemStack(Material.PLAYER_HEAD);
-            SkullMeta meta = (SkullMeta) t.getItemMeta();
-            PlayerProfile profil = Bukkit.createProfile(UUID.nameUUIDFromBytes(tete.getBytes(StandardCharsets.UTF_8)), "SHPieces");
-            profil.setProperty(new ProfileProperty("textures", texture(tete)));
-            meta.setPlayerProfile(profil);
-            t.setItemMeta(meta);
-            return t;
+            return Tetes.objet(tete);
         }
         if (materiau == null) {
             // objet inconnu du jeu, signalé à la lecture de config.yml : rien à montrer
@@ -237,14 +225,5 @@ final class Fabrique {
             objet.setItemMeta(meta);
         }
         return objet;
-    }
-
-    /** La valeur d'une texture : celle que donne un site de têtes, ou l'adresse de l'image qu'on met dans la valeur. */
-    static String texture(String t) {
-        if (t.startsWith("http://") || t.startsWith("https://")) {
-            String json = "{\"textures\":{\"SKIN\":{\"url\":\"" + t + "\"}}}";
-            return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
-        }
-        return t;
     }
 }
