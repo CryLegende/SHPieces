@@ -16,19 +16,19 @@ chat:
   etoile: "&7&l« &a&lSH &8&l» &aÉtoile du jour &8• &7trouvée !"
 
   # {sous-commandes} celles que l'émetteur peut utiliser, séparées par |
-  usage: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces <{sous-commandes}>&7."
-  usage-tp-piece: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces tp <numéro>&7."
-  usage-remove: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces remove <numéro>&7."
-  usage-reset: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces reset <joueur>&7."
-  permission: "&7&l« &c&lSH &8&l» &7Tu n'as pas le droit d'utiliser cette commande."
+  usage: "&7&l« &e&lSH &8&l» &7Utilisez &e/shpieces <{sous-commandes}>&7."
+  usage-tp-piece: "&7&l« &e&lSH &8&l» &7Utilisez &e/shpieces tp <numéro>&7."
+  usage-remove: "&7&l« &e&lSH &8&l» &7Utilisez &e/shpieces remove <numéro>&7."
+  usage-reset: "&7&l« &e&lSH &8&l» &7Utilisez &e/shpieces reset <joueur>&7."
+  permission: "&7&l« &c&lSH &8&l» &7Vous n'avez pas le droit d'utiliser cette commande."
   joueur-seulement: "&7&l« &c&lSH &8&l» &7Cette commande se fait &cen jeu&7."
 
   # Le mode édition
-  editeur-actif: "&7&l« &a&lSH &8&l» &7Mode édition &aactivé&7, tu vois toutes les pièces et leur numéro. &aClic droit &7sur un bloc pose une pièce, &aclic gauche &7retire celle que tu vises, &a/shpieces undo &7défait le dernier geste."
+  editeur-actif: "&7&l« &a&lSH &8&l» &7Mode édition &aactivé&7, vous voyez toutes les pièces et leur numéro. &aClic droit &7sur un bloc pose une pièce, &aclic gauche &7retire celle que vous visez, &a/shpieces undo &7défait le dernier geste."
   editeur-coupe: "&7&l« &e&lSH &8&l» &7Mode édition &ecoupé&7, l'outil a disparu."
   # Le mode s'arrête seul : changement de monde ou mort
-  editeur-fin: "&7&l« &e&lSH &8&l» &7Le mode édition s'est &earrêté&7, refais &e/shpieces editor &7pour reprendre."
-  editeur-plein: "&7&l« &c&lSH &8&l» &7Ton inventaire est &cplein&7, fais de la place pour l'outil."
+  editeur-fin: "&7&l« &e&lSH &8&l» &7Le mode édition s'est &earrêté&7, refaites &e/shpieces editor &7pour reprendre."
+  editeur-plein: "&7&l« &c&lSH &8&l» &7Votre inventaire est &cplein&7, faites de la place pour l'outil."
 
   # Pose refusée. {distance} portée de l'outil · {numero} la pièce trop proche · {ecart} l'écart demandé entre deux pièces
   pose-rien: "&7&l« &c&lSH &8&l» &7Aucun bloc visé à moins de &c{distance} &7blocs."
@@ -53,7 +53,7 @@ chat:
   # /shpieces list. {pieces} nombre de pièces · {monde} · {numero} · {distance} en blocs · {x} {y} {z} la place
   liste-entete: "&7&l« &e&lSH &8&l» &7Il y a &e{pieces} &7pièce(s)."
   liste-monde-ligne: "&8  - &e{pieces} &7dans le monde &e{monde}"
-  liste-proches: "&7&l« &e&lSH &8&l» &7Les plus proches de toi, un clic pour y aller."
+  liste-proches: "&7&l« &e&lSH &8&l» &7Les plus proches de vous, un clic pour y aller."
   liste-ligne: "&8  - &e#{numero} &7à &e{distance} &7bloc(s), en &e{x} {y} {z}"
 
   # /shpieces theme. {theme} le thème · {themes} ceux de config.yml
@@ -66,7 +66,7 @@ chat:
   theme-inconnu: "&7&l« &c&lSH &8&l» &7Le thème &c{theme} &7n'existe pas, à choisir parmi &c{themes}&7."
 
   # /shpieces star. {numero} la pièce dont elle a pris la place · {prises} combien de joueurs l'ont prise aujourd'hui
-  usage-star: "&7&l« &e&lSH &8&l» &7Utilise &e/shpieces star &7ou &e/shpieces star next&7."
+  usage-star: "&7&l« &e&lSH &8&l» &7Utilisez &e/shpieces star &7ou &e/shpieces star next&7."
   etoile-place: "&7&l« &e&lSH &8&l» &7Étoile du jour sur la pièce &e#{numero}&7, prise &e{prises} &7fois."
   etoile-aucune: "&7&l« &e&lSH &8&l» &7Il n'y a &epas d'étoile &7aujourd'hui."
 
