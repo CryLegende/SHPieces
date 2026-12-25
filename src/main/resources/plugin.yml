@@ -7,6 +7,7 @@ description: Des pièces posées dans le spawn, que les joueurs ramassent en mar
 softdepend:
   - Vault
   - PlaceholderAPI
+  - SHSkins
 
 commands:
   shpieces:

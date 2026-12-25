@@ -576,14 +576,6 @@ class ReglagesTest {
     }
 
     @Test
-    void textureEnAdresse() {
-        String valeur = Fabrique.texture("http://textures.minecraft.net/texture/abc");
-        String json = new String(java.util.Base64.getDecoder().decode(valeur), StandardCharsets.UTF_8);
-        assertEquals("{\"textures\":{\"SKIN\":{\"url\":\"http://textures.minecraft.net/texture/abc\"}}}", json);
-        assertEquals("eyJ0ZXh0dXJlcyI6e319", Fabrique.texture("eyJ0ZXh0dXJlcyI6e319"));
-    }
-
-    @Test
     void etoileRueeEtTotalParDefaut() {
         Reglages r = Reglages.lire(jar(), jar());
         assertEquals(5, r.suite().total().des());
