@@ -37,6 +37,11 @@ final class Pas {
     final int tours;
     /** Ce que reçoit la première entité d'une pièce, et ce que reçoivent les autres. */
     final Cadence porteuse, portees;
+    /**
+     * Ce que reçoit chaque entité quand rien ne les porte (joueur Bedrock) : le flottement et l'angle, en moins de messages que la
+     * porteuse, pour qu'une pièce n'en demande qu'à peine plus en tout.
+     */
+    final Cadence libre;
 
     /** Les messages d'une entité pendant un cycle. */
     final class Cadence {
@@ -130,6 +135,7 @@ final class Pas {
         if (cycle == 0) {
             this.porteuse = null;
             this.portees = null;
+            this.libre = null;
             return;
         }
         int[] egaux = new int[pas];
@@ -139,6 +145,7 @@ final class Pas {
         this.portees = new Cadence(egaux, null, 0);
         this.porteuse = amplitude > 0
                 ? flotter(cycle / ondes, ondes, cycle / pas, amplitude, Math.max(ONDE_MIN, (entites * BUDGET * tours - (entites - 1) * pas) / ondes)) : portees;
+        this.libre = amplitude > 0 ? flotter(cycle / ondes, ondes, cycle / pas, amplitude, Math.max(ONDE_MIN, BUDGET * tours / ondes)) : portees;
     }
 
     /**
@@ -211,6 +218,11 @@ final class Pas {
     /** La première entité porte-t-elle les autres ? Seulement quand elle flotte. */
     boolean porte() {
         return porteuse != portees;
+    }
+
+    /** Un message part-il à ce tick, pour l'une ou l'autre des entités ? */
+    boolean partant(long tick) {
+        return actif() && (porteuse.partant(tick) >= 0 || portees.partant(tick) >= 0 || libre.partant(tick) >= 0);
     }
 
     /** La cadence de l'entité de ce rang dans une pièce. */

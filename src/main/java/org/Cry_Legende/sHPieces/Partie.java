@@ -12,7 +12,7 @@ final class Partie {
     private final Pont pont;
     /** Son mouvement dans la pièce : elle flotte si c'est elle qui porte les autres, sinon elle ne fait que tourner. */
     private final Chemin dansLaPiece;
-    /** Son mouvement chez un joueur où rien ne la porte : elle flotte elle-même. Le même pour celle qui porte les autres. */
+    /** Son mouvement chez un joueur où rien ne porte les entités d'une pièce : chacune flotte de son côté, toutes ensemble. */
     private final Chemin seule;
     private final double x, z;
     /** Hauteur de la pièce en 4096e de bloc, l'unité des déplacements du protocole : les écarts sont exacts de part et d'autre. */
@@ -58,7 +58,7 @@ final class Partie {
         this.id = affichage.id;
         this.pont = pont;
         this.dansLaPiece = new Chemin(pas.actif() ? pas.cadence(rang) : null, rang == 0 && pas.porte());
-        this.seule = rang > 0 && pas.porte() ? new Chemin(pas.porteuse, true) : dansLaPiece;
+        this.seule = pas.porte() ? new Chemin(pas.libre, true) : dansLaPiece;
         this.x = x;
         this.y = Math.round(y * 4096);
         this.z = z;

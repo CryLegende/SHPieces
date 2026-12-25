@@ -201,7 +201,7 @@ final class Moteur implements Listener {
             // un nouveau jour : l'étoile change de place
             executer(() -> placerEtoile(false));
         }
-        boolean front = pas.actif() && (pas.porteuse.partant(tick) >= 0 || pas.portees.partant(tick) >= 0);
+        boolean front = pas.partant(tick);
         int periode = reg.prise().periode();
         for (int i = 0; i < liste.size(); i++) {
             Vue v = liste.get(i);

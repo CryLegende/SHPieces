@@ -60,6 +60,8 @@ class PasTest {
         // avant : quatre messages par tour pour chacune des trois entités, et un demi-tour à 0,17 pixel par tick
         int messages = p.porteuse.nombre() + 2 * p.portees.nombre();
         assertTrue(messages <= 24, messages + " messages par cycle");
+        // un joueur Bedrock : trois entités qui flottent chacune de leur côté, pour à peine plus de messages
+        assertTrue(3 * p.libre.nombre() <= 30, 3 * p.libre.nombre() + " messages par cycle sans porteuse");
         Client c = new Client(p.porteuse, 0);
         double avant = 0, vitesse = 0, accroc = 0, haut = 0, bas = 0;
         for (long t = 1; t <= 600; t++) {
@@ -83,7 +85,7 @@ class PasTest {
     @Test
     void apparitionEnPhase() {
         Pas p = Pas.pour(60, 0.08, 120, 3);
-        for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees}) {
+        for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees, p.libre}) {
             Client reference = new Client(cadence, -1000);
             Client[] tardifs = new Client[120];
             for (long t = -999; t < 600; t++) {
@@ -113,15 +115,16 @@ class PasTest {
                 Pas p = Pas.pour(tour, amplitude, 120, 3);
                 String ou = "tour " + tour + ", flottement " + amplitude;
                 assertEquals(amplitude > 0, p.porte(), ou);
-                // une entité que rien ne porte (joueur Bedrock) suit la cadence de la première : même durée de glissement
+                // la durée de glissement est écrite une fois sur l'entité : la même, portée ou non (joueur Bedrock)
                 assertEquals(p.portees.glisse, p.porteuse.glisse, ou);
+                assertEquals(p.portees.glisse, p.libre.glisse, ou);
                 double reel = p.cycle / (double) p.tours;
                 assertTrue(Math.abs(reel - tour) <= Math.max(1, tour * 0.05), ou + " : tour de " + reel);
-                for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees}) {
+                for (Pas.Cadence cadence : new Pas.Cadence[] {p.porteuse, p.portees, p.libre}) {
                     long somme = 0;
                     int ticks = 0;
                     for (int m = 0; m < cadence.nombre(); m++) {
-                        somme += cadence == p.porteuse && p.porte() ? cadence.montee(m, false) : 0;
+                        somme += cadence != p.portees ? cadence.montee(m, false) : 0;
                         ticks += cadence.duree(m);
                         assertTrue(cadence.duree(m) <= cadence.glisse, ou);
                     }
